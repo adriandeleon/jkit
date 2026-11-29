@@ -75,6 +75,11 @@ class CurrentLinksTest {
         assertThat(CurrentLinks.fits("21-zulu-fx", Path.of("/t/21.0.5+11-zulu-fx"))).isTrue();
         assertThat(CurrentLinks.fits("3.9", Path.of("/t/3.9.9"))).isTrue();
         assertThat(CurrentLinks.fits("21-stable", Path.of("/t/21.0.8+9-temurin"))).isFalse();
+        assertThat(CurrentLinks.fits("21-fx", Path.of("/t/21.0.5+11-zulu-fx"))).isFalse(); // a user's own alias
+        assertThat(CurrentLinks.fits("21-ce", Path.of("/t/21.0.2-graalvm-ce"))).isFalse();
+        assertThat(CurrentLinks.fits("21-graalvm-ce", Path.of("/t/21.0.2-graalvm-ce"))).isTrue();
+        assertThat(CurrentLinks.fits("21", Path.of("/t/21.0.5+11-zulu-fx"))).isFalse(); // jkit's 21 is never fx
+        assertThat(CurrentLinks.fits("1", Path.of("/t/1.10.7"))).isTrue();
         assertThat(CurrentLinks.fits("2", Path.of("/t/21.0.8+9-temurin"))).isFalse();
         assertThat(dir.resolve("17").toRealPath()).isEqualTo(temurin17.toRealPath()); // temurin, the file's default
         assertThat(CurrentLinks.outOfDate(ctx)).isEmpty();

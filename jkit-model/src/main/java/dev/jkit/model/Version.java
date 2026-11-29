@@ -110,17 +110,44 @@ public final class Version implements Comparable<Version> {
         boolean fx = fxDot;
         List<String> unknown = new ArrayList<>();
         List<String> kept = new ArrayList<>();
-        // split on . too: SDKMAN's 21.0.5-zulu.fx is zulu and fx
-        for (String word : rest.isEmpty() ? new String[0] : rest.split("[-.]")) {
+        // split on . too: SDKMAN's 21.0.5-zulu.fx is zulu and fx. A vendor may be several words
+        // (graalvm-ce, liberica-nik, semeru-certified): the longest name that fits wins, so
+        // 21-graalvm-ce is GraalVM CE, not Oracle's graalvm
+        String[] words = rest.isEmpty() ? new String[0] : rest.split("[-.]");
+        boolean afterTag = false;
+        for (int i = 0; i < words.length; i++) {
+            String word = words[i];
             String lower = word.toLowerCase(Locale.ROOT);
-            String sdkman = SdkmanIds.vendorName(word);
             if (word.isEmpty() || word.chars().allMatch(Character::isDigit)) {
+                if (afterTag && !word.isEmpty()) {
+                    kept.add(word); // the 1 of 21.0.5-ea.1
+                }
                 continue; // a number after a word (-zulu-123) names nothing jkit can match: not kept
-            } else if (isPreReleaseText(lower) || BUILD_LABEL.matcher(word).matches()) {
+            }
+            afterTag = false;
+            if (isPreReleaseText(lower) || BUILD_LABEL.matcher(word).matches()) {
                 kept.add(word);
-            } else if (vendor == null && (sdkman != null || ToolVersionsIds.knownVendor(word))) {
-                vendor = sdkman != null ? sdkman : lower;
-            } else if (lower.equals("fx") || lower.equals("javafx")) {
+                afterTag = true;
+                continue;
+            }
+            if (vendor == null) {
+                String found = null;
+                int used = 0;
+                for (int k = Math.min(3, words.length - i); k >= 1 && found == null; k--) {
+                    String name = String.join("-", java.util.Arrays.asList(words).subList(i, i + k));
+                    String sdkman = SdkmanIds.vendorName(name);
+                    if (sdkman != null || ToolVersionsIds.knownVendor(name)) {
+                        found = sdkman != null ? sdkman : name.toLowerCase(Locale.ROOT);
+                        used = k;
+                    }
+                }
+                if (found != null) {
+                    vendor = found;
+                    i += used - 1;
+                    continue;
+                }
+            }
+            if (lower.equals("fx") || lower.equals("javafx")) {
                 fx = true;
             } else {
                 unknown.add(word);

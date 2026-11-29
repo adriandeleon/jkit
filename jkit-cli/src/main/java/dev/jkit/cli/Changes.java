@@ -290,7 +290,7 @@ final class Changes {
     }
 
     /** The login shell's startup file if it loads the hook; null if it doesn't or that can't be told. */
-    private static Path hookFile(Context ctx) {
+    static Path hookFile(Context ctx) {
         if (ctx.platform.isWindows()) {
             return null; // jkit doesn't edit or inspect PowerShell profiles
         }

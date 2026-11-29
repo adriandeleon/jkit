@@ -47,8 +47,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   link changes too, and its `--json` has them as `links`, shaped like a real run's `changes`).
   Links and files of your own in `current/` are left alone: jkit only touches a link that points
   into its `tools/` (on Windows, with the home's real path too, for a profile behind a junction
-  or on a `subst` drive) under a name it would give that build, so `21` or `21-temurin` for
-  21.0.8+9-temurin, and not a `21-stable` of your own. The default vendor comes from `config.toml`, not `JKIT_JDK_VENDOR`: the links
+  or on a `subst` drive) under exactly a name it would give that build: `21` or `21-temurin` for
+  21.0.8+9-temurin, `21-zulu-fx` for a JavaFX build, and not a `21-stable` or `21-fx` of your own. The default vendor comes from `config.toml`, not `JKIT_JDK_VENDOR`: the links
   are the machine's, so one shell's variable doesn't move them for the IDE. Early-access builds
   get none.
 - **`.sdkmanrc` reads Mandrel's and Liberica NIK's release ids**: `24.1.1.r23-mandrel` is Mandrel
@@ -65,7 +65,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   command line now refuses it (`the vendor goes after it, with a space: jdk@21.0.5 corretto`), and
   a project file skips it with a warning that gives the long form to write. JavaFX written the
   same way (`21-zulu-fx`, `21.0.5.fx-librca`, `26-ea-zulu`) and words jkit can't place (`21-foo`)
-  are refused too, rather than dropped, with a pre-release tag kept in the hint (`jdk@26-ea zulu`); build labels as `java -version` prints them (`1.8.0_472-b08`,
+  are refused too, rather than dropped, with a pre-release tag kept in the hint (`jdk@26-ea zulu`)
+  and multi-word vendors read whole (`21-graalvm-ce` is GraalVM CE, not Oracle's `graalvm`); build labels as `java -version` prints them (`1.8.0_472-b08`,
   `21-LTS`) are part of the version. A CRaC build (`17.0.13-crac`) is refused: jkit doesn't
   install those.
 - **A release pin never picks an early-access build.** With only `25-ea+30` installed, `jdk = "25"`
@@ -91,8 +92,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   jkit's completion now registers once your `compinit` has run, however late (zinit's turbo
   mode, zsh-defer). Without one there is none, as for every other command, and
   `jkit hook --install` and `jkit doctor` say how to turn it on. They look for `compinit` in
-  `~/.zshrc` (comments don't count), in files it sources, and in a system zshrc that runs it
-  (Ubuntu's `/etc/zsh/zshrc`), so a user who has completion isn't told to add a second one.
+  `~/.zshrc` (comments don't count), in files it sources (also behind `[[ -f … ]] &&`), and in a
+  system zshrc that runs it: Ubuntu's `/etc/zsh/zshrc` (unless `skip_global_compinit` is set in
+  `.zshenv`), but not Debian's, which runs it only on Ubuntu.
 - **`jkit self-update` leaves package-managed installs alone**: a jkit from Nix or Scoop, or one in
   `/usr/bin` that dpkg and rpm don't own (pacman, apk, a copy by hand), is reported as `other`
   instead of being replaced in place. An `.rpm` install is recognised by the files the package
@@ -130,15 +132,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Gradle or sbt version, which matches that release only. The hint for one that isn't installed
   names that release (`jkit install gradle@8.10.0`), not a prefix that would pick a newer patch.
 - Early-access JDKs aren't listed in `~/.m2/toolchains.xml`: as `<version>28</version>`, first in
-  the file, a 28-ea would match a `[17,)` requirement ahead of the releases. The toolchains files
+  the file, a 28-ea would match a `[17,)` requirement ahead of the releases. (Gradle, which
+  matches language versions exactly, still gets them; each file's count says what it lists.) The toolchains files
   order JDKs by `config.toml`'s default vendor, not `JKIT_JDK_VENDOR`, as the links do, so a
   command run from another shell no longer reorders them and makes doctor call them stale.
-- A JDK version foojay garbles (GraalVM Community's 25.0.4.1 listed as 25.4.4.1, whose second
-  number no release since Java 9 has) is skipped, rather than offered by `upgrade` as the newest.
+- A JDK version foojay garbles (GraalVM Community's interim builds, listed as 25.4.4.1 for
+  25.0.4.1: no release since Java 9 has a second number other than 0) is read from the build's
+  other fields or its file name instead, so `upgrade` no longer offers it as the newest 25 and
+  `jkit install graalvm` installs it as 25.0.4.1.
 - A pinned early-access JDK that isn't installed gets the install hint (`jkit install
   jdk@28-ea zulu`), not "there is no JDK 28 release yet".
 - `--json` given before a subcommand (`jkit config --json get jdk.vendor`) is now the
   subcommand's, which printed text before.
+- `jkit doctor` right after `jkit hook --install` says to open a new shell (or `eval` the hook in
+  this one), not to install the hook again. An empty home suggests `jkit install jdk@21`.
 - `jkit` and `jkit --help` end with where to start (`jkit hook --install`, `jkit install jdk@21`,
   `jkit status`) and the docs' address; subcommands' help doesn't. `jkit --json exec …` says
   that exec has no `--json`.

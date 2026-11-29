@@ -246,7 +246,7 @@ public final class Main implements Runnable {
      */
     static final String[] FOOTER = {"",
             "Start here:",
-            "  jkit hook --install      once: lets jkit use change your shell",
+            "  jkit hook --install      once, so that jkit can switch versions in your shell",
             "  jkit install jdk@21      then, in a new shell; the first JDK is the default",
             "  jkit status              what's active here, and why",
             "",

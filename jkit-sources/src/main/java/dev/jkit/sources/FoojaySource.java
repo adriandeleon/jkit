@@ -837,12 +837,44 @@ public final class FoojaySource {
 
     /**
      * Whether a JDK version can be real: from Java 9 on, the second number (JEP 322's interim
-     * release) has always been 0 (21.0.5, 25.0.1). foojay has listed GraalVM Community builds as
-     * 25.4.4.1, which would sort above every real 25 and become what upgrade installs. Mandrel's
-     * version carries its own release after a + and isn't affected.
+     * release) has always been 0 (21.0.5, 25.0.1). Mandrel's version carries its own release after
+     * a + and isn't affected; Gluon's GraalVM builds are numbered by their own releases (21.2,
+     * 22.1.0.1) and are taken as foojay lists them.
      */
     static boolean plausible(String distribution, Version version) {
-        return version.part(0) < 9 || version.partCount() < 2 || version.part(1) == 0;
+        return distribution.equals("gluon_graalvm") || version.part(0) < 9 || version.partCount() < 2
+                || version.part(1) == 0;
+    }
+
+    private static final Pattern FILE_VERSION = Pattern.compile("(?<![0-9.])([0-9]{1,3}(?:\\.[0-9]+){1,5})(?=[_+-])");
+
+    /**
+     * The version of a build: foojay's java_version when it can be real, else the first of its
+     * distribution_version and the version in its file name that can, with the same feature
+     * release; null when none can. GraalVM Community's interim builds put the interim in
+     * java_version (25.4.4.1 for graalvm-community-jdk-25i4-25.0.4.1.1), and from 25i6 foojay
+     * swapped the two fields: dropping the entry would leave no GraalVM CE 25 to install.
+     */
+    static String jdkVersion(String distribution, String version, String distributionVersion, String fileName) {
+        if (plausible(distribution, Version.parse(version))) {
+            return version;
+        }
+        int feature = Version.parse(version).part(0);
+        List<String> others = new ArrayList<>();
+        others.add(distributionVersion);
+        Matcher m = FILE_VERSION.matcher(fileName);
+        while (m.find()) {
+            others.add(m.group(1));
+        }
+        for (String other : others) {
+            if (other != null && !other.isEmpty() && Version.isSafeText(other) && Version.looksLikeVersion(other)) {
+                Version v = Version.parse(other);
+                if (v.part(0) == feature && plausible(distribution, v)) {
+                    return other;
+                }
+            }
+        }
+        return null;
     }
 
     private static final Pattern CORRETTO_FILE = Pattern.compile("amazon-corretto-([0-9]+(?:\\.[0-9]+)*)[-_].*");
@@ -891,8 +923,11 @@ public final class FoojaySource {
                     || !Set.of("tar.gz", "tgz", "zip").contains(Json.text(n, "archive_type"))) {
                 continue; // fields jkit can't safely use in a folder name, a file name or a request
             }
-            if (!plausible(distribution, Version.parse(version))) {
-                continue; // a garbled java_version (graalvm-community 25.4.4.1 for 25.0.4.1): not a JDK release
+            if (Version.looksLikeVersion(version)) {
+                version = jdkVersion(distribution, version, own, Json.text(n, "filename"));
+                if (version == null) {
+                    continue; // no version of it can be a JDK release
+                }
             }
             Pkg pkg = new Pkg(Json.text(n, "id"), Vendor.fromFoojay(distribution),
                     n.path("major_version").asInt(), Version.parse(version),

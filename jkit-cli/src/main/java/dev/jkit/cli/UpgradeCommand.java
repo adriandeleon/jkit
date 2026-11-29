@@ -122,7 +122,7 @@ final class UpgradeCommand implements Callable<Integer> {
             }
         }
         if (lines.isEmpty() && !json) {
-            ctx.out.println(spec == null ? "nothing installed yet · try: jkit search jdk"
+            ctx.out.println(spec == null ? "nothing installed yet · try: jkit install jdk@21 (jkit search jdk lists the others)"
                     : "no installed " + spec + (vendorText == null ? "" : " " + vendorText) + " to upgrade");
             return 0;
         }
