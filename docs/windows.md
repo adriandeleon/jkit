@@ -6,6 +6,8 @@ jkit runs on Windows x64, but this part is less tested than macOS and Linux.
 
 Three ways, all with the same `jkit.exe`:
 
+- **winget**: `winget install AdrianDeLeon.jkit` (once winget-pkgs has merged the release).
+- **The `.zip`** from the releases. Put `jkit.exe` anywhere on your `PATH`.
 - **The `.msi`** (from 0.6.0), `jkit-<version>-windows-x64.msi` from the
   [releases](https://github.com/adriandeleon/jkit/releases). It asks who jkit is for:
   - *just for you*: `%LOCALAPPDATA%\Programs\jkit`, on your user `PATH`; needs no
@@ -18,8 +20,6 @@ Three ways, all with the same `jkit.exe`:
   `ALLUSERS=1` for all users. The `.msi` isn't Authenticode-signed, so SmartScreen may say
   "Windows protected your PC": check the file against `SHA256SUMS` ([below](#verifying-a-download)),
   then choose *More info* → *Run anyway*.
-- **winget**: `winget install AdrianDeLeon.jkit` (once winget-pkgs has merged the release).
-- **The `.zip`** from the releases. Put `jkit.exe` anywhere on your `PATH`.
 
 To update a jkit from the `.msi`, run a newer `.msi` and make the same choice as before (Windows
 Installer upgrades an install only for the same users; the other choice installs a second copy).
