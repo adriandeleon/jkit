@@ -132,11 +132,18 @@ final class PruneCommand implements Callable<Integer> {
                 say.println("would delete " + cache.size() + " cached version list" + (cache.size() == 1 ? "" : "s")
                         + " older than " + CACHE_KEEP.toDays() + " days");
             }
+            if (builds.stream().anyMatch(s -> s.install().tool() == Tool.JDK)) {
+                ToolchainsCommand.wouldRefresh(ctx, report);
+                report.print(say);
+            }
             say.println("would free " + human(bytes) + "; run without --dry-run to remove");
         } else {
             Pruned pruned = prune(ctx, cwd, builds, cache, report, say);
             bytes = pruned.bytes();
             removed = pruned.removedBuilds();
+            if (builds.stream().anyMatch(s -> s.install().tool() == Tool.JDK)) {
+                ToolchainsCommand.refresh(ctx, report);
+            }
             report.print(say);
             say.println("freed " + human(bytes));
         }

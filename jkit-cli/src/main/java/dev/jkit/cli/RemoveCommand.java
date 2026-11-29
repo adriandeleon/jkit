@@ -125,6 +125,12 @@ final class RemoveCommand implements Callable<Integer> {
                 throw new PartialFailure(Errors.describe(e), changes); // the earlier ones are gone
             }
         }
+        if (matches.stream().anyMatch(i -> i.tool() == Tool.JDK)) {
+            Changes toolchains = new Changes(ctx);
+            ToolchainsCommand.refresh(ctx, toolchains);
+            toolchains.print(json.json ? ctx.err : ctx.out);
+            changes.addAll(toolchains.json());
+        }
         if (json.json) {
             Map<String, Object> doc = JsonOut.document();
             doc.put("removed", removed);

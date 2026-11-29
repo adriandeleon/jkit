@@ -7,6 +7,7 @@ import dev.jkit.core.ShellRc;
 import dev.jkit.core.Store;
 import dev.jkit.core.ToolState;
 import dev.jkit.core.ToolStates;
+import dev.jkit.core.Toolchains;
 import dev.jkit.core.WorkDirs;
 import dev.jkit.model.JkitException;
 import dev.jkit.model.ProjectSpec;
@@ -185,8 +186,47 @@ final class DoctorInstallChecks {
     }
 
     /**
-     * Temporary files a write of a startup file, config.toml or jkit.toml left when jkit was
-     * killed halfway (the file itself was never touched). Silent when there are none.
+     * The build tools' toolchains files with jkit's entries: whether they list the JDKs installed
+     * now, and entries of the user's own that point at a jkit JDK. Silent for files jkit doesn't
+     * keep current and that point at none of its JDKs.
+     */
+    static void toolchains(DoctorReport r) throws IOException {
+        Path userHome;
+        try {
+            userHome = HookCommand.userHome(r.ctx);
+        } catch (JkitException noHome) {
+            return;
+        }
+        List<Installed> jdks = ToolchainsCommand.jdks(r.ctx);
+        for (Toolchains.BuildTool tool : Toolchains.BuildTool.values()) {
+            Path file = Toolchains.file(tool, r.ctx.env, userHome);
+            if (!Files.isRegularFile(file)) {
+                continue;
+            }
+            String fix = "jkit toolchains " + tool.flag();
+            Toolchains.Plan plan;
+            try {
+                plan = Toolchains.plan(tool, file, jdks, r.ctx.home.tools(Tool.JDK), Toolchains.Op.WRITE);
+            } catch (JkitException e) {
+                r.warn(e.getMessage(), e.hints().isEmpty() ? null : e.hints().getFirst());
+                continue;
+            }
+            if (plan.managed()) {
+                if (plan.changes()) {
+                    r.warn(r.tilde(file) + " lists jkit's JDKs, but not the ones installed now", fix);
+                } else {
+                    r.ok(r.tilde(file) + " lists jkit's " + ToolchainsCommand.count(jdks.size()));
+                }
+            }
+            for (String warning : plan.warnings()) {
+                r.warn(r.tilde(warning), plan.managed() ? null : fix + " lists jkit's JDKs and keeps them current");
+            }
+        }
+    }
+
+    /**
+     * Temporary files a write of a startup file, config.toml, jkit.toml or a toolchains file left
+     * when jkit was killed halfway (the file itself was never touched). Silent when there are none.
      */
     static void tempFiles(DoctorReport r) {
         Set<Path> dirs = new LinkedHashSet<>();
@@ -200,6 +240,15 @@ final class DoctorInstallChecks {
                     dirs.add(AtomicFile.resolve(rc).toAbsolutePath().getParent());
                 } catch (IOException loop) {
                     // a link loop: nothing jkit could have written there
+                }
+            }
+            for (Toolchains.BuildTool tool : Toolchains.BuildTool.values()) {
+                Path file = Toolchains.file(tool, r.ctx.env, userHome);
+                dirs.add(file.toAbsolutePath().getParent());
+                try {
+                    dirs.add(AtomicFile.resolve(file).toAbsolutePath().getParent());
+                } catch (IOException loop) {
+                    // as above
                 }
             }
         } catch (JkitException noHome) {

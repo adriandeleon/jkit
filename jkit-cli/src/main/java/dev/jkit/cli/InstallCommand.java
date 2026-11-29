@@ -174,6 +174,9 @@ final class InstallCommand implements Callable<Integer> {
             changes.note("it's the default " + spec.tool() + " now (the first one installed); to clear it: jkit reset "
                     + spec.tool() + " --global");
         }
+        if (result.fresh() && spec.tool().storeTool() == Tool.JDK) {
+            ToolchainsCommand.refresh(ctx, changes);
+        }
         // Not fresh means another jkit installed it while this one waited for the store lock.
         say.println((result.fresh() ? "installed " : "already installed (by another jkit just now): ")
                 + artifact.label() + " → " + Changes.tilde(result.installed().home().toString()));

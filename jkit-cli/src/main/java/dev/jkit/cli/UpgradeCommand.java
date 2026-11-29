@@ -217,6 +217,9 @@ final class UpgradeCommand implements Callable<Integer> {
             }
             changes.note("the old build stays: jkit remove " + line.userTool() + "@" + newest.version()
                     + (line.vendor() == null ? "" : " " + line.vendor().name()) + (line.fx() ? " --fx" : ""));
+            if (line.tool().storeTool() == Tool.JDK) {
+                ToolchainsCommand.refresh(ctx, changes);
+            }
             row.put("changes", changes.json());
             say.println("upgraded " + line + ": " + newest.version() + " → " + artifact.version());
             changes.print(say);

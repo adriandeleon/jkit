@@ -46,6 +46,7 @@ jkit status                            # what's active here, and why
 jkit doctor                            # what's wrong with the setup, and how to fix it
 jkit upgrade                           # newest build within each installed release (21.0.5 → 21.0.9)
 jkit prune --dry-run                   # what old builds, leftovers and old cache prune would remove
+jkit toolchains --maven                # list jkit's JDKs in ~/.m2/toolchains.xml (--gradle: gradle.properties)
 jkit self-update                       # jkit itself (or how to, for brew, apt, dnf and winget)
 ```
 
@@ -129,7 +130,9 @@ and for the `.msi` a command that installs the newer `.msi`.
   `jkit hook --install` adds (a marked block in `~/.bashrc` or `~/.zshrc`, or its own
   `~/.config/fish/conf.d/jkit.fish`), a project's `jkit.toml` (`pin`, `unpin`), the jkit binary
   (`self-update`), on Windows your user environment variables (`jkit env --install`), and the
-  hook's temporary file in `$TMPDIR`, deleted after each command.
+  hook's temporary file in `$TMPDIR`, deleted after each command. After `jkit toolchains --maven`
+  or `--gradle`, it also keeps its own entries in `~/.m2/toolchains.xml` or
+  `~/.gradle/gradle.properties` current as JDKs come and go.
 - Each command prints what it changed: links, variables, files and folders. Cached version lists
   are folded into one `cache` line; `install` leaves out that line and the folders its
   `installed … →` line names. `--json` lists every change.
