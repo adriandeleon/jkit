@@ -56,7 +56,8 @@ graalvm = { version = "25", vendor = "graalvm-ce" }
 `.jkit.toml` works too, for those who want it hidden; `jkit.toml` wins when both are there.
 A folder with a `jkit.toml` (or `.jkit.toml`) is read from that file alone: its `.sdkmanrc`,
 `.tool-versions` and `.java-version` aren't read, and jkit warns about each of their pins the
-`jkit.toml` doesn't repeat, with the `jkit pin … --here` that keeps it.
+`jkit.toml` doesn't repeat, with the `jkit pin …` that keeps it (run anywhere under the
+project, it edits that `jkit.toml`).
 
 ## Other files jkit reads
 

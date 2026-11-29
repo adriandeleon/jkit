@@ -183,9 +183,12 @@ final class StatusCommand implements Callable<Integer> {
         List<Installed> installed = ctx.store.list(tool);
         // the default vendor's newest when there is one, like jkit use without a vendor would pick
         Vendor preferred = tool.hasVendors() ? ctx.config.defaultVendor(tool) : null;
-        Installed newest = installed.stream().filter(i -> preferred != null && preferred.equals(i.vendor())
+        // a release jkit use would take: not an early-access build, which it takes only when named
+        List<Installed> releases = installed.stream().filter(i -> !i.version().isPreRelease()).toList();
+        List<Installed> pool = releases.isEmpty() ? installed : releases;
+        Installed newest = pool.stream().filter(i -> preferred != null && preferred.equals(i.vendor())
                 && (tool != Tool.JDK || !(i.vendor() != null && i.vendor().isGraalVmBased())))
-                .findFirst().orElse(installed.getFirst());
+                .findFirst().orElse(pool.getFirst());
         return installed.size() + " installed, none chosen: " + useCommand(tool, newest, true);
     }
 

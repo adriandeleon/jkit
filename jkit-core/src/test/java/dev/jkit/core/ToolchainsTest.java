@@ -67,6 +67,15 @@ class ToolchainsTest {
         assertThat(sorted).containsExactly(t25, z21, z21fx, T21, t21old, Z17);
     }
 
+    @Test
+    void aJdkFiledUnderAGarbledVersionComesAfterEveryRealOne() {
+        // v0.6.0 installed GraalVM CE 25i4 as 25.4.4.1: Maven takes the first 25, which must be a real one
+        Installed garbled = jdk("25.4.4.1", "graalvm_community", false);
+        Installed real = jdk("25.0.2", "graalvm_community", false);
+        assertThat(Toolchains.order(List.of(garbled, real, T21), Vendor.of("graalvm-ce")))
+                .containsExactly(real, T21, garbled);
+    }
+
     // --- Maven
 
     @Test

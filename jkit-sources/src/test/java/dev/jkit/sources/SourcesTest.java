@@ -170,10 +170,11 @@ class SourcesTest {
         assertThat(one("corretto", "21.0.13.1+2", info(corretto, "")).url()).hasToString(corretto);
         String cloudfront = "https://d3pxv6yz143wms.cloudfront.net/8.232.09.1/amazon-corretto-8.232.09.1-linux-x64.tar.gz";
         assertThat(one("corretto", "8.0.232+9", info(cloudfront, "")).url()).hasToString(cloudfront);
-        // search asks too, and says the same
+        // search asks too, and says the same, as the kind it shows as not installable
         Pkg b = new Pkg("b", Vendor.of("temurin"), 21, Version.parse("21.0.13+9"), "b.tar.gz", "tar.gz", "lts", true);
         assertThatThrownBy(() -> new FoojaySource(fake(Map.of("ids/b", info("https://example.invalid/b.tar.gz", ""))),
-                FoojaySource.DEFAULT_BASE).availability(b)).hasMessageContaining("refusing it");
+                FoojaySource.DEFAULT_BASE).availability(b)).isInstanceOf(FoojaySource.OffVendorHost.class)
+                .hasMessageContaining("refusing it");
         // vendors whose servers aren't known are downloaded wherever foojay says; a mirror on this
         // machine serves its own
         assertThat(one("kona", "21.0.13", info("https://example.invalid/k.tar.gz", "")).url().getHost())
@@ -240,6 +241,21 @@ class SourcesTest {
                 .isEqualTo("8.242.08.1");
         assertThat(FoojaySource.respin("zulu", "zulu21.50.19-ca-jdk21.0.11-linux_x64.tar.gz", "21.50.19"))
                 .isEqualTo("21.50.19");
+    }
+
+    @Test
+    void oracleGraalVmsLtsUpdateWinsOverItsInterimReleaseOfTheSameJdk() throws IOException {
+        // both are 25.0.5.1 to foojay; the interim one's distribution_version (25.6.5.1) is higher
+        String interim = build("i6", "graalvm", 25, "25.0.5.1", "25.6.5.1", "graalvm-jdk-25i6-25.0.5.1_linux-x64_bin.tar.gz");
+        String lts = build("l5", "graalvm", 25, "25.0.5.1", "25.0.5.1", "graalvm-jdk-25.0.5.1_linux-x64_bin.tar.gz");
+        for (List<String> order : List.of(List.of(interim, lts), List.of(lts, interim))) {
+            FoojaySource foojay = new FoojaySource(fake(Map.of("latest=available",
+                    "{\"result\":[" + String.join(",", order) + "]}")), FoojaySource.DEFAULT_BASE);
+            assertThat(foojay.newestPerVendorAndMajor(Platform.LINUX_X64, false)).extracting(Pkg::id).containsExactly("l5");
+        }
+        // Zulu's own numbers have a nonzero second part too: not interim releases
+        assertThat(FoojaySource.interim("zulu", Version.parse("21.50.19"))).isFalse();
+        assertThat(FoojaySource.interim("graalvm", Version.parse("25.6.5.1"))).isTrue();
     }
 
     @Test

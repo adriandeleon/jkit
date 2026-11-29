@@ -174,6 +174,16 @@ class HookInstallTest {
         assertThat(HookCommand.profileWithoutBashrc(user)).isEqualTo(".bash_profile");
         Files.delete(user.resolve(".bash_profile"));
         assertThat(HookCommand.profileWithoutBashrc(user)).isEqualTo(".bash_profile");
+
+        // a profile that sources ~/.profile, which loads ~/.bashrc, is fine; one whose .profile doesn't isn't
+        Files.writeString(user.resolve(".bash_profile"), "[[ -f ~/.profile ]] && . ~/.profile\n");
+        Files.writeString(user.resolve(".profile"), "if [ -n \"$BASH_VERSION\" ]; then . \"$HOME/.bashrc\"; fi\n");
+        assertThat(HookCommand.profileWithoutBashrc(user)).isNull();
+        Files.writeString(user.resolve(".profile"), "export EDITOR=vi\n");
+        assertThat(HookCommand.profileWithoutBashrc(user)).isEqualTo(".bash_profile");
+        // and two that source each other don't loop
+        Files.writeString(user.resolve(".profile"), ". ~/.bash_profile\n");
+        assertThat(HookCommand.profileWithoutBashrc(user)).isEqualTo(".bash_profile");
     }
 
     @Test

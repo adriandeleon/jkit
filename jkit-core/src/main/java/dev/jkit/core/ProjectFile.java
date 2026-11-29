@@ -359,9 +359,14 @@ public final class ProjectFile {
     /**
      * With a jkit.toml, the other formats in its folder aren't read at all: a pin of theirs that
      * the toml doesn't repeat (.sdkmanrc's maven=3.9.9 next to a jkit.toml with only a jdk) would
-     * stop applying without a word. Each such pin gets a warning, with the command that keeps it.
+     * stop applying without a word. Each such tool gets one warning, naming every file that pins it
+     * (the first one's pin, as they would merge without the toml), with the command that keeps it.
+     * That command edits this jkit.toml from anywhere under it: {@code --here} in a subfolder would
+     * start a new jkit.toml there, which hides this one.
      */
     private static ProjectSpec shadowed(Path dir, ProjectSpec spec, String toml) {
+        Map<Tool, PinnedTool> pins = new EnumMap<>(Tool.class);
+        Map<Tool, List<String>> where = new EnumMap<>(Tool.class);
         for (String name : List.of(SDKMANRC, TOOL_VERSIONS, JAVA_VERSION)) {
             Path file = dir.resolve(name);
             if (!Files.isRegularFile(file)) {
@@ -375,13 +380,17 @@ public final class ProjectFile {
             }
             for (PinnedTool pin : other.tools().values()) {
                 if (!spec.tools().containsKey(pin.tool())) {
-                    String vendor = pin.vendor() == null ? "" : " " + pin.vendor().name();
-                    spec = withWarning(spec, file + ": not read, " + toml + " in the same folder decides; its "
-                            + pin.label() + " doesn't apply (to keep it: jkit pin " + pin.tool().id() + "@"
-                            + (pin.version() == null ? "latest" : pin.match()) + vendor + (pin.fx() ? " --fx" : "")
-                            + " --here)");
+                    pins.putIfAbsent(pin.tool(), pin);
+                    where.computeIfAbsent(pin.tool(), t -> new ArrayList<>()).add(name);
                 }
             }
+        }
+        for (PinnedTool pin : pins.values()) {
+            String vendor = pin.vendor() == null ? "" : " " + pin.vendor().name();
+            spec = withWarning(spec, dir.resolve(toml) + " decides here, so the " + pin.label() + " in "
+                    + String.join(" and ", where.get(pin.tool())) + " doesn't apply (to keep it: jkit pin "
+                    + pin.tool().id() + "@" + (pin.version() == null ? "latest" : pin.match()) + vendor
+                    + (pin.fx() ? " --fx" : "") + ")");
         }
         return spec;
     }

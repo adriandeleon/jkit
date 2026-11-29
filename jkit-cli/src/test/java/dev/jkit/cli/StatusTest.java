@@ -68,6 +68,16 @@ class StatusTest {
     }
 
     @Test
+    void theSuggestedDefaultIsAReleaseNotAnEarlyAccessBuild() throws Exception {
+        // jkit use jdk takes an early-access build only when named, so status doesn't offer one
+        Files.delete(home.resolve("global/jdk"));
+        install("jdk", "27-ea+20-temurin", "version=27-ea+20\nvendor=temurin\n");
+        env.put("JKIT_SHELL", "bash");
+        assertThat(text()).contains("3 installed, none chosen: jkit use jdk@21.0.9+10 temurin --global")
+                .doesNotContain("27-ea");
+    }
+
+    @Test
     void projectPinNotAppliedSaysHowToUseIt() throws Exception {
         env.put("JKIT_SHELL", "bash");
         Files.writeString(project.resolve("jkit.toml"), "[tools]\njdk = \"21\"\nmaven = \"4.0\"\nkotlin = \"2\"\n");

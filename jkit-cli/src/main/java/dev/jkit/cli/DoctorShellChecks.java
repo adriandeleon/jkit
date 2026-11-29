@@ -61,12 +61,11 @@ final class DoctorShellChecks {
                 // as if there were none
             }
         }
-        String fix = installed != null && profile != null
-                ? "add to ~/" + profile + ": [ -f ~/.bashrc ] && . ~/.bashrc (login shells, as ssh and macOS Terminal"
-                        + " open, read only that, not " + r.tilde(installed) + "), then open a new shell; for this one: "
-                        + reload
-                : installed != null ? "open a new shell (" + r.tilde(installed) + " loads it), or for this one: "
-                + reload : switch (name) {
+        // a new shell is what is missing right after --install; the login profile only for login shells
+        String fix = installed != null ? "open a new shell (" + r.tilde(installed) + " loads it), or for this one: "
+                + reload + (profile == null ? "" : "; login shells (ssh, macOS Terminal) read only ~/" + profile
+                        + ", so for them add to it: [ -f ~/.bashrc ] && . ~/.bashrc")
+                : switch (name) {
             case "zsh" -> "jkit hook zsh --install, then open a new shell";
             case "fish" -> "jkit hook fish --install, then open a new shell";
             default -> Changes.HOOK_SETUP + ", then open a new shell";

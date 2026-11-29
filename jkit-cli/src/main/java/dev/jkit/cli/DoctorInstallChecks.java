@@ -94,7 +94,7 @@ final class DoctorInstallChecks {
         }
     }
 
-    static void store(DoctorReport r) throws IOException {
+    static void store(DoctorReport r) throws Exception {
         Store store = r.ctx.store;
         List<Installed> jdks = store.list(Tool.JDK);
         for (Installed i : jdks) {
@@ -103,10 +103,22 @@ final class DoctorInstallChecks {
                 // ranks it below every real build, but it stays until removed
                 boolean real = jdks.stream().anyMatch(o -> Store.plausible(o) && o.major() == i.major()
                         && i.vendor().equals(o.vendor()) && o.fx() == i.fx());
-                String remove = "jkit remove jdk@" + i.version().raw() + " " + i.vendor().name() + (i.fx() ? " --fx" : "");
+                String vendor = " " + i.vendor().name() + (i.fx() ? " --fx" : "");
+                StringBuilder fix = new StringBuilder();
+                if (!real) {
+                    fix.append("jkit upgrade jdk@").append(i.major()).append(vendor).append(", then ");
+                }
+                for (String note : ListCommand.notes(r.ctx, i)) {
+                    if (note.startsWith("global")) {
+                        // remove refuses the global default: move the default to the real build first
+                        String t = note.contains("graalvm") ? "graalvm" : "jdk";
+                        fix.append("jkit use ").append(t).append("@").append(i.major()).append(vendor)
+                                .append(" --global, then ");
+                    }
+                }
+                fix.append("jkit remove jdk@").append(i.version().raw()).append(vendor);
                 r.warn("jdk " + i.label() + " is filed under a version no JDK release has (foojay listed it so);"
-                        + " jkit ranks it below every real " + i.major(),
-                        real ? remove : "jkit upgrade jdk@" + i.major() + " " + i.vendor().name() + ", then " + remove);
+                        + " jkit ranks it below every real " + i.major(), fix.toString());
             }
         }
         int installs = 0;

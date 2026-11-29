@@ -101,7 +101,8 @@ final class JsonOut {
             doc.put("changes", partial.changes());
         }
         doc.put("error", fields("message", Errors.capped(e.getMessage()),
-                "hints", e.hints().stream().map(Errors::capped).toList(),
+                // without the text's column padding ("install it:          jkit install …")
+                "hints", e.hints().stream().map(h -> Errors.capped(h.replaceFirst(":  +", ": "))).toList(),
                 "exitCode", exitCode));
         return doc;
     }
