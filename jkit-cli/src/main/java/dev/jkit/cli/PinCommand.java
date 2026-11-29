@@ -119,7 +119,7 @@ final class PinCommand implements Callable<Integer> {
 
     static Map<String, Object> pinJson(PinnedTool pin) {
         return JsonOut.fields("version", pin.version(), "vendor", pin.vendor() == null ? null : pin.vendor().name(),
-                "fx", pin.fx());
+                "fx", pin.fx(), "exact", pin.exact());
     }
 
     /**
@@ -140,6 +140,8 @@ final class PinCommand implements Callable<Integer> {
                         "name a version: jkit pin " + tool.id() + "@<version>");
             }
             version = exact || !tool.hasVendors() ? current.version().raw()
+                    // an early-access JDK: 26-ea, which a plain 26 wouldn't match
+                    : current.version().isPreRelease() ? Resolve.earlyAccessSpec(current.version())
                     : String.valueOf(current.major());
         }
         PinnedTool wanted = new PinnedTool(tool, version, vendor, fx);

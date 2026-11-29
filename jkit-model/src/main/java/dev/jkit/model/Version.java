@@ -73,6 +73,66 @@ public final class Version implements Comparable<Version> {
         return new Version(text, numbers(core), numbers(buildText), pre, pre ? suffix : "");
     }
 
+    /**
+     * What a JDK version typed with words in it asks for besides the version: the vendor and
+     * JavaFX written the SDKMAN way ({@code 21.0.5-amzn}, {@code 21-zulu-fx}, {@code 21.0.5.fx-librca}),
+     * or words jkit can't place ({@code 21-foo}). {@code base} is the version alone; {@code vendor} is
+     * jkit's name for it, or null when no word names one.
+     */
+    public record Stray(String base, String vendor, boolean fx, String words) { }
+
+    /** Build labels that are part of a version as Java prints it: {@code 1.8.0_472-b08}, {@code 21-LTS}. */
+    private static final Pattern BUILD_LABEL = Pattern.compile("b\\d+|lts|ga", Pattern.CASE_INSENSITIVE);
+
+    /**
+     * The words in a typed JDK version that aren't part of it ({@link Stray}); null when there are
+     * none: a plain version, a pre-release ({@code 26-ea}) or a build label ({@code 8u472-b08}).
+     * Such words were dropped without a word before, and the vendor or JavaFX with them.
+     */
+    public static Stray stray(String text) {
+        String core = text.trim();
+        int plus = core.indexOf('+');
+        if (plus >= 0) {
+            core = core.substring(0, plus);
+        }
+        boolean fxDot = core.toLowerCase(Locale.ROOT).matches(".*\\.(fx|javafx)(-.*)?");
+        String base = core;
+        String rest = "";
+        int dash = core.indexOf('-');
+        if (dash >= 0) {
+            base = core.substring(0, dash);
+            rest = core.substring(dash + 1);
+        }
+        if (fxDot) {
+            base = base.replaceFirst("(?i)\\.(fx|javafx)$", "");
+        }
+        if (!rest.isEmpty() && isPreReleaseText(rest.toLowerCase(Locale.ROOT))) {
+            return fxDot ? new Stray(base, null, true, "fx") : null;
+        }
+        String vendor = null;
+        boolean fx = fxDot;
+        List<String> unknown = new ArrayList<>();
+        for (String word : rest.isEmpty() ? new String[0] : rest.split("[-.]")) {
+            String sdkman = SdkmanIds.vendorName(word);
+            if (vendor == null && (sdkman != null || ToolVersionsIds.knownVendor(word))) {
+                vendor = sdkman != null ? sdkman : word.toLowerCase(Locale.ROOT);
+            } else if (word.equalsIgnoreCase("fx") || word.equalsIgnoreCase("javafx")) {
+                fx = true;
+            } else if (!BUILD_LABEL.matcher(word).matches() && !word.chars().allMatch(Character::isDigit)) {
+                unknown.add(word);
+            }
+        }
+        if (vendor == null && !fx && unknown.isEmpty()) {
+            return null;
+        }
+        return new Stray(base, vendor, fx, core.substring(base.length()));
+    }
+
+    /** Whether {@code text} asks for a CRaC build ({@code 17.0.13-crac}, {@code 17.0.13.crac}), which jkit doesn't install. */
+    public static boolean asksForCrac(String text) {
+        return text.toLowerCase(Locale.ROOT).matches(".*[.-]crac(\\b.*)?");
+    }
+
     private static boolean isPreReleaseText(String lower) {
         for (String piece : lower.split("[.\\-+_]")) {
             if (PRE.matcher(piece).matches()) {

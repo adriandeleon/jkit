@@ -132,6 +132,15 @@ class ToolStatesTest {
     }
 
     @Test
+    void aReleasePinNeverPicksAnEarlyAccessBuild() throws IOException {
+        install("jdk", "25-ea+30", "temurin", false);
+        assertThat(ToolStates.resolve(store, new Config("temurin", "graalvm-ce"), new PinnedTool(Tool.JDK, "25", null, false))).isEmpty();
+        assertThat(ToolStates.resolve(store, new Config("temurin", "graalvm-ce"), new PinnedTool(Tool.JDK, "25-ea", null, false)))
+                .hasValueSatisfying(i -> assertThat(i.version().raw()).isEqualTo("25-ea+30"));
+        assertThat(store.findAll(Tool.JDK, "25", null)).hasSize(1); // what remove can still remove
+    }
+
+    @Test
     void pinPrefersPlainBuildsUnlessItAsksForFx() throws IOException {
         Path fx = install("jdk", "21.0.11+3", "zulu", true);
         assertThat(ToolStates.resolve(store, new Config("zulu", "graalvm-ce"),

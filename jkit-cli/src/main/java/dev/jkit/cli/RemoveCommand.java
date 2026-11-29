@@ -28,7 +28,9 @@ import picocli.CommandLine.Option;
 import picocli.CommandLine.Parameters;
 
 @Command(name = "remove", description = {"Removes installed versions.",
-        "Refuses anything global or chosen in this shell without --force.",
+        "Refuses anything global, chosen in this shell or used by a running program",
+        "(a java, a Gradle daemon) without --force. Running programs are found by the",
+        "paths in their command lines (and, on Linux, their folders): a best effort.",
         "Warns, but doesn't refuse, when the project file here pins it.",
         "",
         "  jkit remove jdk@17.0.12 temurin",
@@ -47,7 +49,7 @@ final class RemoveCommand implements Callable<Integer> {
     @Option(names = "--fx", description = "Remove JavaFX builds. Without it, plain builds are removed first.")
     boolean fx;
 
-    @Option(names = "--force", description = "Remove even if global or active in this shell.")
+    @Option(names = "--force", description = "Remove even if global, active in this shell or in use by a running program.")
     boolean force;
 
     @CommandLine.Mixin
@@ -107,6 +109,22 @@ final class RemoveCommand implements Callable<Integer> {
                 }
             }
         }
+        if (!force) {
+            // as prune does: a running java, Gradle daemon or mvn would lose its files (on Windows
+            // the folder can't even be moved away while it runs)
+            Map<Path, PruneCommand.User> used = PruneCommand.inUseHomes(ctx,
+                    matches.stream().map(Installed::home).toList());
+            for (Installed i : matches) {
+                PruneCommand.User user = used.get(i.home());
+                if (user != null) {
+                    boolean gradle = user.command() != null && user.command().contains("gradle")
+                            || i.tool() == Tool.GRADLE;
+                    throw new JkitException(i.tool() + " " + i.label() + ": " + PruneCommand.usedBy(user)
+                            + "; nothing removed", "stop it first" + (gradle ? " (a Gradle daemon: gradle --stop)" : ""),
+                            "or remove it anyway: add --force");
+                }
+            }
+        }
         List<Object> removed = new ArrayList<>();
         List<Object> changes = new ArrayList<>();
         ToolStates.Result here = StatusCommand.read(ctx, Path.of("").toAbsolutePath());
@@ -125,12 +143,13 @@ final class RemoveCommand implements Callable<Integer> {
                 throw new PartialFailure(Errors.describe(e), changes); // the earlier ones are gone
             }
         }
+        Changes after = new Changes(ctx);
         if (matches.stream().anyMatch(i -> i.tool() == Tool.JDK)) {
-            Changes toolchains = new Changes(ctx);
-            ToolchainsCommand.refresh(ctx, toolchains);
-            toolchains.print(json.json ? ctx.err : ctx.out);
-            changes.addAll(toolchains.json());
+            ToolchainsCommand.refresh(ctx, after);
         }
+        CurrentLinks.refresh(ctx, after);
+        after.print(json.json ? ctx.err : ctx.out);
+        changes.addAll(after.json());
         if (json.json) {
             Map<String, Object> doc = JsonOut.document();
             doc.put("removed", removed);

@@ -55,6 +55,9 @@ final class PruneCommand implements Callable<Integer> {
     @Option(names = {"-n", "--dry-run"}, description = "Show what would be removed; remove nothing.")
     boolean dryRun;
 
+    @Option(names = "--links", description = "Only bring the links in ~/.jkit/current/ up to date; remove nothing.")
+    boolean linksOnly;
+
     @Mixin
     JsonOut.Flag json = new JsonOut.Flag();
 
@@ -76,6 +79,26 @@ final class PruneCommand implements Callable<Integer> {
             if (json.json) {
                 ctx.out.println(JsonOut.write(document(List.of(), List.of(), List.of(), List.of(), 0, List.of(),
                         new Changes(ctx))));
+            }
+            return 0;
+        }
+        if (linksOnly) {
+            Changes report = new Changes(ctx);
+            if (dryRun) {
+                List<String> lines = CurrentLinks.wouldChange(ctx);
+                lines.forEach(say::println);
+                if (lines.isEmpty()) {
+                    say.println("the links in " + Changes.tilde(ctx.home.root().resolve("current").toString()) + " are up to date");
+                }
+            } else {
+                CurrentLinks.refresh(ctx, report);
+                if (report.isEmpty()) {
+                    say.println("the links in " + Changes.tilde(ctx.home.root().resolve("current").toString()) + " are up to date");
+                }
+                report.print(say);
+            }
+            if (json.json) {
+                ctx.out.println(JsonOut.write(document(List.of(), List.of(), List.of(), List.of(), 0, List.of(), report)));
             }
             return 0;
         }
@@ -120,6 +143,12 @@ final class PruneCommand implements Callable<Integer> {
         }
         if (builds.isEmpty() && leftovers.isEmpty() && cache.isEmpty()) {
             say.println("nothing to prune");
+            if (dryRun) {
+                CurrentLinks.wouldChange(ctx).forEach(say::println);
+            } else {
+                CurrentLinks.refresh(ctx, report); // links gone out of date, as doctor reports them
+                report.print(say);
+            }
         } else if (dryRun) {
             for (Superseded s : builds) {
                 say.println("would remove " + s.install().tool() + " " + s.install().label() + " ("
@@ -136,6 +165,7 @@ final class PruneCommand implements Callable<Integer> {
                 ToolchainsCommand.wouldRefresh(ctx, report);
                 report.print(say);
             }
+            CurrentLinks.wouldChange(ctx).forEach(say::println);
             say.println("would free " + human(bytes) + "; run without --dry-run to remove");
         } else {
             Pruned pruned = prune(ctx, cwd, builds, cache, report, say);
@@ -144,6 +174,7 @@ final class PruneCommand implements Callable<Integer> {
             if (builds.stream().anyMatch(s -> s.install().tool() == Tool.JDK)) {
                 ToolchainsCommand.refresh(ctx, report);
             }
+            CurrentLinks.refresh(ctx, report); // also what doctor suggests for links gone out of date
             report.print(say);
             say.println("freed " + human(bytes));
         }
@@ -153,7 +184,7 @@ final class PruneCommand implements Callable<Integer> {
         return 0;
     }
 
-    private static String usedBy(User user) {
+    static String usedBy(User user) {
         return "a running program uses it (pid " + user.pid()
                 + (user.command() == null ? "" : ", " + Changes.tilde(user.command())) + ")";
     }
@@ -164,22 +195,27 @@ final class PruneCommand implements Callable<Integer> {
      * the OS shows of other processes: usually the user's own.
      */
     static Map<Path, User> inUse(Context ctx, List<Superseded> builds) {
+        return inUseHomes(ctx, builds.stream().map(s -> s.install().home()).toList());
+    }
+
+    /** {@link #inUse} for install folders: the ones a running program uses, with one such program each. */
+    static Map<Path, User> inUseHomes(Context ctx, List<Path> homes) {
         Map<Path, User> found = new LinkedHashMap<>();
-        if (builds.isEmpty()) {
+        if (homes.isEmpty()) {
             return found;
         }
         boolean windows = ctx.platform.isWindows();
         Map<Path, List<String>> folders = new LinkedHashMap<>();
-        for (Superseded s : builds) {
+        for (Path installHome : homes) {
             List<String> names = new ArrayList<>();
-            Path home = s.install().home().toAbsolutePath().normalize();
+            Path home = installHome.toAbsolutePath().normalize();
             names.add(folderText(home, windows));
             try {
                 names.add(folderText(home.toRealPath(), windows)); // ~/.jkit may be a link
             } catch (IOException | RuntimeException e) {
                 // gone meanwhile: the written path still counts
             }
-            folders.put(s.install().home(), names);
+            folders.put(installHome, names);
         }
         long self = ProcessHandle.current().pid();
         try (Stream<ProcessHandle> all = ProcessHandle.allProcesses()) {
@@ -194,6 +230,15 @@ final class PruneCommand implements Callable<Integer> {
                 List<String> words = new ArrayList<>();
                 info.command().ifPresent(words::add);
                 info.arguments().ifPresent(a -> words.addAll(List.of(a)));
+                if (ctx.platform.isLinux()) {
+                    // a program started from inside the build (a shell or tail -f there) names no file in it
+                    try {
+                        words.add(Files.readSymbolicLink(Path.of("/proc", String.valueOf(p.pid()), "cwd"))
+                                + File.separator);
+                    } catch (IOException | RuntimeException e) {
+                        // another user's process, or gone meanwhile
+                    }
+                }
                 for (Map.Entry<Path, List<String>> f : folders.entrySet()) {
                     if (!found.containsKey(f.getKey()) && words.stream().anyMatch(w -> names(w, f.getValue(), windows))) {
                         found.put(f.getKey(), new User(p.pid(), info.command().orElse(null)));

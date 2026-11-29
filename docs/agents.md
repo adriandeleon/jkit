@@ -17,7 +17,8 @@ Aider, …) and CI. The rules an agent needs:
   `unpin`, `sync`, `remove`, `prune`, `config` and `self-update` prints exactly one JSON document on stdout, also on failure, with an `error.hints`
   list of commands to try. Shapes: [json.md](json.md).
 - **Exit codes** are stable: `0` ok, `1` failure, `2` bad arguments, `3` the version isn't
-  installed. `jkit exec` passes the command's own exit code through.
+  installed. `jkit exec` passes the command's own exit code through, and exits `126` when the
+  command can't be started and `127` when it isn't found, as a shell does.
 - **Every change is reported**: folders created or deleted, links set, variables changed
   (`changes` in JSON). `list`, `status`, `env`, `doctor` and `exec` change nothing in jkit's home.
 

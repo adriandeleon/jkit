@@ -6,6 +6,7 @@ import dev.jkit.model.PinnedTool;
 import dev.jkit.model.ProjectSpec;
 import dev.jkit.model.SdkmanIds;
 import dev.jkit.model.Tool;
+import dev.jkit.model.ToolSpec;
 import dev.jkit.model.ToolVersionsIds;
 import dev.jkit.model.Vendor;
 import dev.jkit.model.Version;
@@ -133,7 +134,8 @@ public final class ProjectFile {
             }
             if (why != null) {
                 // like git's safe.directory: someone else's folder can't steer this shell
-                return new Search(List.of(), bad != null ? "ignoring " + bad + ": " + why : aboveUntrusted(dir, why));
+                return new Search(List.of(), bad != null ? "ignoring " + bad + ": " + why
+                        : aboveUntrusted(dir, why, belowHome ? home : null));
             }
             if (!found.isEmpty() || (belowHome && dir.equals(home))) {
                 return new Search(found, found.isEmpty() ? unreadable : null);
@@ -145,10 +147,12 @@ public final class ProjectFile {
     /**
      * The search stops at a folder someone else owns or everyone can write to, even one without
      * project files (a build/ folder a container made): a project file above it is then ignored,
-     * and this says which and why. Null when there is none above (the usual /tmp).
+     * and this says which and why. Null when there is none above (the usual /tmp). Below
+     * {@code home}, only up to it, where the search itself stops: a ~/.tool-versions of asdf's or a
+     * file above home would never have applied.
      */
-    private static String aboveUntrusted(Path dir, String why) {
-        for (Path up = dir.getParent(); up != null; up = up.getParent()) {
+    private static String aboveUntrusted(Path dir, String why, Path home) {
+        for (Path up = dir.getParent(); up != null && (home == null || up.startsWith(home)); up = up.getParent()) {
             List<Path> found = filesIn(up);
             if (!found.isEmpty()) {
                 return "ignoring " + found.getFirst() + ": jkit doesn't look above " + dir + ", because " + why;
@@ -504,8 +508,28 @@ public final class ProjectFile {
         if (version != null && (version.isEmpty() || version.equalsIgnoreCase("latest"))) {
             version = null;
         }
+        if (version != null && version.equalsIgnoreCase(ToolSpec.LTS)) {
+            warnings.add(where + ": " + shown(key) + " = 'lts': " + PinnedTool.LTS_NOT_A_PIN.substring("'lts' ".length())
+                    + ", skipped");
+            return null;
+        }
         if (version != null && !Version.looksLikeVersion(version)) {
             warnings.add(where + ": " + shown(key) + " = '" + shown(versionText) + "' is not a version, skipped");
+            return null;
+        }
+        if (version != null && tool.hasVendors() && Version.asksForCrac(version)) {
+            warnings.add(where + ": " + shown(key) + " = '" + shown(versionText) + "' asks for a CRaC build, which jkit"
+                    + " doesn't install, skipped");
+            return null;
+        }
+        Version.Stray stray = version == null || !tool.hasVendors() ? null : Version.stray(version);
+        if (stray != null) {
+            String longForm = shown(key) + " = { version = \"" + shown(stray.base()) + "\""
+                    + (stray.vendor() == null ? "" : ", vendor = \"" + shown(stray.vendor()) + "\"")
+                    + (stray.fx() ? ", fx = true" : "") + " }";
+            warnings.add(where + ": " + shown(key) + " = '" + shown(versionText) + "': '" + shown(stray.words())
+                    + "' isn't part of a version; " + (stray.vendor() != null || stray.fx() ? "write " + longForm
+                    : "write the version alone, e.g. " + shown(key) + " = \"" + shown(stray.base()) + "\"") + ", skipped");
             return null;
         }
         Vendor vendor = null;
@@ -565,7 +589,9 @@ public final class ProjectFile {
             }
             seen.put(tool, i + 1);
             try {
-                tools.put(tool, SdkmanIds.parse(tool, id));
+                List<String> notes = new ArrayList<>();
+                tools.put(tool, SdkmanIds.parse(tool, id, notes));
+                notes.forEach(note -> warnings.add(where + ": " + message(note)));
             } catch (IllegalArgumentException e) {
                 skipped.add(tool);
                 warnings.add(where + ": " + message(e.getMessage()) + ", skipped");
@@ -626,6 +652,8 @@ public final class ProjectFile {
     // .java-version: a Java version (21, 17.0.2, 1.8), or a jenv name (temurin64-21.0.5)
 
     /** jenv's names for the JDKs it knows: {@code <vendor>64-<version>}. */
+    /** A {@code .tool-versions} id in {@code .java-version}, as mise writes it: {@code temurin-21}. */
+    private static final Pattern TOOL_VERSIONS_ID = Pattern.compile("([a-z][a-z-]*?)-(\\d.*)", Pattern.CASE_INSENSITIVE);
     private static final Pattern JENV = Pattern.compile("([a-z][a-z-]*?)64-(\\d.*)", Pattern.CASE_INSENSITIVE);
 
     static ProjectSpec readJavaVersion(Path file) {
@@ -641,11 +669,17 @@ public final class ProjectFile {
                 return jenvName(file, where, text, jenv.group(1).toLowerCase(Locale.ROOT),
                         Version.fromLegacyJava(jenv.group(2)));
             }
+            Matcher named = TOOL_VERSIONS_ID.matcher(text);
+            if (named.matches()) {
+                // temurin-21, corretto-21.0.5: the .tool-versions name mise also accepts here
+                return jenvName(file, where, text, named.group(1).toLowerCase(Locale.ROOT),
+                        Version.fromLegacyJava(named.group(2)));
+            }
             String version = Version.fromLegacyJava(text);
             if (!Version.looksLikeVersion(version)) {
                 return new ProjectSpec(List.of(file), Map.of(), List.of(where + ": '" + shown(text)
-                        + "' is not a Java version (jkit reads numbers such as 21 or 17.0.2, and jenv names such as"
-                        + " temurin64-21.0.5), skipped"), Set.of(Tool.JDK), Map.of());
+                        + "' is not a Java version (jkit reads numbers such as 21 or 17.0.2, jenv names such as"
+                        + " temurin64-21.0.5 and names such as temurin-21), skipped"), Set.of(Tool.JDK), Map.of());
             }
             return new ProjectSpec(List.of(file), Map.of(Tool.JDK, new PinnedTool(Tool.JDK, version, null, false)),
                     List.of());

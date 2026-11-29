@@ -355,13 +355,24 @@ public final class ShellEnv {
     static String path(Map<String, String> env, JkitHome home, Map<Tool, String> active, Map<String, String> changes) {
         List<String> entries = new ArrayList<>();
         List<String> dropped = new ArrayList<>();
+        // the bins of tools whose *_HOME the user changed by hand: they stay where PATH has them
+        List<String> kept = new ArrayList<>();
         for (Tool t : Tool.values()) {
             if (!t.onPath()) {
                 continue;
             }
             String global = home.global(t).resolve("bin").toString();
             if (active.containsKey(t)) {
-                entries.add(Path.of(active.get(t), "bin").toString());
+                String bin = Path.of(active.get(t), "bin").toString();
+                if (!changes.containsKey(t.homeVariable()) && blankToNull(env.get(t.homeVariable())) != null
+                        && changedByHand(env, t)) {
+                    // export JAVA_HOME=/opt/jdk11 PATH=/opt/jdk11/bin:$PATH over a jkit use: a later
+                    // jkit use maven must not put jkit's JDK back ahead of it, or java and
+                    // JAVA_HOME would be two different JDKs
+                    kept.add(bin);
+                    continue;
+                }
+                entries.add(bin);
                 continue;
             }
             String toolHome = blankToNull(changes.containsKey(t.homeVariable())
@@ -399,7 +410,9 @@ public final class ShellEnv {
             }
         }
         for (String entry : userEntries(env)) {
-            if (entry.isEmpty() || !underTools(entry, home) && dropped.stream().noneMatch(d -> samePathEntry(entry, d))) {
+            boolean keep = kept.stream().anyMatch(k -> samePathEntry(entry, k));
+            if (entry.isEmpty() || keep
+                    || !underTools(entry, home) && dropped.stream().noneMatch(d -> samePathEntry(entry, d))) {
                 entries.add(entry);
             }
         }

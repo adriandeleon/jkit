@@ -29,7 +29,16 @@ graalvm = { version = "25", vendor = "graalvm-ce" }
 - Keys: `jdk` (or `java`), `graalvm`, `maven` (or `mvn`), `gradle`, `sbt`.
 - `version` matches as a prefix: `"21"` is any 21, `"21.0.9+10"` one build. Left out or `"latest"`
   means newest. Write an exact build (or run `jkit pin --exact`) for reproducible builds; there is
-  no separate lock file.
+  no separate lock file. A release version never matches an early-access build: `"25"` needs a
+  release of 25, even with `25-ea+30` installed; write `"25-ea"` to pin early access.
+- `"lts"` isn't a pin (it moves when a new LTS release comes out, so teammates would get different
+  JDKs) and is skipped with a warning; `jkit pin jdk@lts` writes the newest LTS's number.
+- A vendor goes in `vendor`, not in the version: SDKMAN's `"21.0.5-amzn"` or `"21-zulu"` is skipped
+  with a warning that gives the long form to write (`jdk = { version = "21.0.5", vendor =
+  "corretto" }`), and on the command line `jdk@21-zulu` is refused with `jdk@21 zulu` as the hint.
+  JavaFX written that way (`"21-zulu-fx"`) goes in `fx = true`, and a word jkit can't place
+  (`"21-foo"`) is skipped too; a build label such as `8u472-b08` or `21-LTS` is part of the
+  version. A CRaC build (`17.0.13-crac`) is skipped: jkit doesn't install those.
 - `vendor` (JDK and GraalVM only) uses the same names as the command line. Left out, jkit prefers
   your default vendor and otherwise takes the newest matching install from any vendor, so the file
   works on machines with different defaults.
@@ -57,9 +66,9 @@ Hints and warnings name the file that set each tool.
 
 | File | Example | Notes |
 |---|---|---|
-| `.sdkmanrc` | `java=21.0.5-tem`, `maven=3.9.9` | SDKMAN's vendor suffixes map to jkit's vendors (`tem` temurin, `zulu`, `amzn` corretto, `librca` liberica, `ms` microsoft, `sapmchn` sapmachine, `sem` semeru, `graalce` graalvm-ce, `graal` graalvm, `nik` liberica-nik, `mandrel`, `oracle`, `open` openjdk, `kona`, `albba` dragonwell, `jbr` jetbrains, `trava` trava, `bsg` bisheng). `21.0.5.fx-zulu` means a JavaFX build. Other candidates are skipped with one warning. |
-| `.tool-versions` (asdf, mise) | `java temurin-21.0.5+11.0.LTS`, `maven 3.9.9` | asdf names map to jkit's (`adoptopenjdk` temurin, `graalvm-community` graalvm-ce, …). Only the first version on a line counts. `system`, `ref:` and `path:` are skipped. Corretto's `21.0.5.11.1` reads as 21.0.5 (`8.432.06.1` as 8.0.432), Semeru's `_openj9-…` is dropped, `mandrel-23.1.5.0-Final-java21` is Mandrel for Java 21, `-javafx` / `-fx` asks for JavaFX, and `-jre`, `-lite` and `-musl` are pinned as the full JDK with a warning (the C library follows the machine). A Zulu release number (`zulu-21.38.21`) pins only the major, with a warning: write the Java version (`zulu-21.0.5`) to be exact. `semeru-certified` is pinned as open Semeru, with a warning. Old GraalVM release ids (`graalvm-22.3.0+java17`) are skipped, and an unknown vendor gets a warning. |
-| `.java-version` | `21`, `17.0.2`, `temurin64-21.0.5` | jdk only; `1.8` reads as 8, and a plain number means any vendor. jenv's names (`<vendor>64-<version>`) pin that vendor, read like `.tool-versions` ids (`corretto64-21` is Corretto 21); `openjdk64-17.0.2` pins 17.0.2 from any vendor, since jenv gives that name to any build that only says OpenJDK. `oracle64-1.8.0.202` and other Oracle JDK 8 and 11 names are skipped with a warning: Oracle offers those only after a sign-in, so jkit can't install them. |
+| `.sdkmanrc` | `java=21.0.5-tem`, `maven=3.9.9` | SDKMAN's vendor suffixes map to jkit's vendors (`tem` temurin, `zulu`, `amzn` corretto, `librca` liberica, `ms` microsoft, `sapmchn` sapmachine, `sem` semeru, `graalce` graalvm-ce, `graal` graalvm, `nik` liberica-nik, `mandrel`, `oracle`, `open` openjdk, `kona`, `albba` dragonwell, `jbr` jetbrains, `trava` trava, `bsg` bisheng). `21.0.5.fx-zulu` means a JavaFX build. Mandrel's and Liberica NIK's release ids are read too: `24.1.1.r23-mandrel` is Mandrel 24.1.1 for Java 23, and `23.1.5.r21-nik` pins Liberica NIK for Java 21, with a warning (jkit lists NIK builds by their Java version). Older GraalVM release ids (`22.3.r17-grl`) and CRaC builds (`17.0.13.crac-zulu`) are skipped with a warning. Maven, Gradle and sbt versions are exact, as in SDKMAN: `gradle=8.10` is 8.10, not 8.10.2. Other candidates are skipped with one warning. |
+| `.tool-versions` (asdf, mise) | `java temurin-21.0.5+11.0.LTS`, `maven 3.9.9` | asdf names map to jkit's (`adoptopenjdk` temurin, `graalvm-community` graalvm-ce, …). Only the first version on a line counts. `system`, `ref:` and `path:` are skipped. Corretto's `21.0.5.11.1` reads as 21.0.5 (`8.432.06.1` as 8.0.432), Semeru's `_openj9-…` is dropped, `mandrel-23.1.5.0-Final-java21` is Mandrel for Java 21, `-javafx` / `-fx` asks for JavaFX, and `-jre`, `-lite` and `-musl` are pinned as the full JDK with a warning (the C library follows the machine). A Zulu release number (`zulu-21.38.21`) pins only the major, with a warning: write the Java version (`zulu-21.0.5`) to be exact. `semeru-certified` is pinned as open Semeru, with a warning. Old GraalVM release ids (`graalvm-22.3.0+java17`) are skipped, and an unknown vendor gets a warning. Versions are prefixes, as mise reads them (`mise use gradle@8` writes `gradle 8`, the newest 8.x). `lts` is skipped, as in `jkit.toml`. |
+| `.java-version` | `21`, `17.0.2`, `temurin64-21.0.5`, `temurin-21` | jdk only; `.tool-versions` names (`temurin-21`, as mise writes them) are read like they are in `.tool-versions`; `1.8` reads as 8, and a plain number means any vendor. jenv's names (`<vendor>64-<version>`) pin that vendor, read like `.tool-versions` ids (`corretto64-21` is Corretto 21); `openjdk64-17.0.2` pins 17.0.2 from any vendor, since jenv gives that name to any build that only says OpenJDK. `oracle64-1.8.0.202` and other Oracle JDK 8 and 11 names are skipped with a warning: Oracle offers those only after a sign-in, so jkit can't install them. |
 
 ## Which file applies
 

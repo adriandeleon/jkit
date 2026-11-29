@@ -51,6 +51,12 @@ public record JkitHome(Path root) {
 
     public Path global(Tool tool) { return root.resolve("global").resolve(tool.id()); }
 
+    /**
+     * Links that follow the newest build of each release ({@code current/jdk/21} → the newest 21),
+     * for IDEs, Gradle and scripts: a versioned install folder is gone after upgrade and prune.
+     */
+    public Path current(Tool tool) { return root.resolve("current").resolve(tool.storeDir()); }
+
     public Path tmp() { return root.resolve("tmp"); }
 
     public Path index() { return root.resolve("index"); }

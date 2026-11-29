@@ -14,6 +14,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.Callable;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Mixin;
@@ -154,7 +155,8 @@ final class StatusCommand implements Callable<Integer> {
                             + "jkit sync"
                     : s.pinInstall() == null
                     ? ProjectShell.pinFile(result.project(), s.pin().tool()) + " wants " + pinText(s.pin())
-                            + ", not installed: jkit sync"
+                            + ", not installed: jkit sync" + Optional.ofNullable(Resolve.earlyAccessHint(ctx,
+                                    s.pin().tool(), s.pin().match(), s.pin().vendor())).map(h -> "; " + h).orElse("")
                     : ProjectShell.pinFile(result.project(), s.pin().tool()) + " wants " + tool + " "
                             + s.pinInstall().label() + "; this shell has "
                             + (s.source() == Source.NONE ? "none" : label(s.source()))
@@ -199,6 +201,10 @@ final class StatusCommand implements Callable<Integer> {
     }
 
     static String installCommand(PinnedTool pin) {
+        if (pin.exact() && !pin.match().equals(pin.version())) {
+            // .sdkmanrc's gradle=8.10 is 8.10 itself, which jkit install gradle@8.10 (newest 8.10.x) isn't
+            return "jkit sync";
+        }
         return "jkit install " + pin.tool() + "@" + (pin.version() == null ? "latest" : pin.version())
                 + (pin.vendor() == null ? "" : " " + pin.vendor().name()) + (pin.fx() ? " --fx" : "");
     }
@@ -225,10 +231,7 @@ final class StatusCommand implements Callable<Integer> {
                     "installed", s.active() == null ? null : JsonOut.installed(ctx, s.active()),
                     "version", s.active() != null ? s.active().version().raw()
                             : s.current() == null ? null : s.tool().storeTool() == Tool.JDK ? ToolStates.releaseVersion(s.current()) : null,
-                    "pin", s.pin() == null ? null : JsonOut.fields(
-                            "version", s.pin().version(),
-                            "vendor", s.pin().vendor() == null ? null : s.pin().vendor().name(),
-                            "fx", s.pin().fx()),
+                    "pin", s.pin() == null ? null : PinCommand.pinJson(s.pin()),
                     "pinInstalled", s.pinInstall() == null ? null : JsonOut.installed(ctx, s.pinInstall()),
                     "wanted", JsonOut.fields("source", s.wanted().id(), "home", s.wantedHome()),
                     "global", s.global() == null ? null : JsonOut.fields("target", s.global(), "missing", s.globalMissing()),

@@ -184,6 +184,9 @@ final class InstallCommand implements Callable<Integer> {
         if (result.fresh() && spec.tool().storeTool() == Tool.JDK) {
             ToolchainsCommand.refresh(ctx, changes);
         }
+        if (result.fresh()) {
+            CurrentLinks.refresh(ctx, changes);
+        }
         // Not fresh means another jkit installed it while this one waited for the store lock.
         say.println((result.fresh() ? "installed " : "already installed (by another jkit just now): ")
                 + artifact.label() + " → " + Changes.tilde(result.installed().home().toString()));
@@ -194,7 +197,10 @@ final class InstallCommand implements Callable<Integer> {
             return 0;
         }
         if (!madeDefault && !isDefault(ctx, globalLink, result.installed().home())) {
-            ctx.out.println("  make it the default: jkit use " + spec + (vendorText == null ? "" : " " + vendorText)
+            // an early-access build only by name: jkit use jdk@26 wants a release of 26
+            String named = artifact.version().isPreRelease()
+                    ? spec.tool().id() + "@" + Resolve.earlyAccessSpec(artifact.version()) : spec.toString();
+            ctx.out.println("  make it the default: jkit use " + named + (vendorText == null ? "" : " " + vendorText)
                     + (fx ? " --fx" : "") + " --global");
         }
         return 0;
@@ -210,17 +216,25 @@ final class InstallCommand implements Callable<Integer> {
         String signer = signer(artifact);
         boolean refused = wouldRefuse(artifact, allowUnverified);
         dryRunLines(artifact, allowUnverified, wouldBeDefault, spec.tool(), retry).forEach(say::println);
+        Changes changes = new Changes(ctx).disk(); // the version lists it fetched to decide
+        changes.print(say);
         if (json.json) {
             Map<String, Object> doc = JsonOut.document();
             doc.put("status", refused ? "would-refuse" : "would-install");
             doc.put("dryRun", true);
             doc.put("label", artifact.label());
+            doc.put("tool", artifact.tool().id());
+            doc.put("version", artifact.version().raw());
+            doc.put("vendor", artifact.vendor() == null ? null : artifact.vendor().name());
+            doc.put("fx", artifact.fx());
             doc.put("url", artifact.url().toString());
             doc.put("signedBy", signer);
             doc.put("checksumAlgorithm", artifact.checksumAlgorithm());
             doc.put("wouldBeDefault", wouldBeDefault && !refused);
             doc.put("behind", behind == null ? null
                     : JsonOut.fields("newest", behind.newest().raw(), "vendors", behind.vendors()));
+            doc.put("changes", changes.json());
+            doc.put("notes", changes.notes());
             ctx.out.println(JsonOut.write(doc));
         }
         return 0;
@@ -340,6 +354,7 @@ final class InstallCommand implements Callable<Integer> {
                            Vendor vendor, boolean fxBuild, Changes changes) throws Exception {
         Map<String, Object> doc = JsonOut.document();
         doc.put("status", status);
+        doc.put("dryRun", dryRun);
         doc.put("verified", verified);
         doc.put("signedBy", signedBy);
         doc.put("behind", behind == null ? null

@@ -14,9 +14,10 @@ print `{"schemaVersion": 1, "help": "<usage text>"}` (or `"version"`).
 
 ## Versioning
 
-Every document starts with `"schemaVersion": 1`. New fields may appear at any time; a change that
-removes or renames a field, or changes a field's meaning, bumps `schemaVersion`. Readers should ignore
-fields they don't know.
+Every document starts with `"schemaVersion": 1`. New fields may appear at any time, and so may new
+values of a field that names one of several cases (`status`, `installedWith`, `source`, `kind`);
+a change that removes or renames a field, or changes a field's meaning, bumps `schemaVersion`.
+Readers should ignore fields they don't know and treat a case they don't know as "other".
 
 ## Errors
 
@@ -216,7 +217,8 @@ Exit code 1 when any check has level `fail`, 0 otherwise; the document is printe
 
 - `level` is `ok`, `info`, `warn` or `fail`; `fix` is null when there is nothing to do.
 - A check can report several lines (one per broken link, say). The ids are stable:
-  `home`, `hook`, `binary`, `config`, `links`, `outside-vars`, `path-order`, `user-env`, `store`,
+  `home`, `hook`, `binary`, `config`, `links`, `current-links` (only when a link in
+  `~/.jkit/current/` is out of date), `outside-vars`, `path-order`, `user-env`, `store`,
   `temp-files` (only when there are some), `toolchains` (only for toolchains files with jkit's
   entries, or entries of your own pointing at jkit's JDKs), `project`, `index`, `java-runs`, and
   `network` (only with `--network`).
@@ -295,7 +297,9 @@ the same lines on stderr, under a `jkit: using …` or `jkit: left the project �
   nothing older than 30 days, so writing to it can remove the oldest answers.
   Text mode folds these into one `cache` line. Also a project file `pin` or `unpin` wrote, with
   `value` null.
-- `kind: link`: a global link; `action` is `set` (`value` is its target) or `remove`.
+- `kind: link`: a global link, or one in `~/.jkit/current/`; `action` is `set` (`value` is its
+  target) or `remove`. The first time `current/` is made, the document has a `folder` `create` for
+  it and a note, not a `link` per release.
 - `kind: env`: a variable of the calling shell; `action` is `set` (with `value`) or `unset`. `PATH`
   is reported per entry, with `action` `add`, `remove` or `move` (an entry already there that now
   comes before or after another, which changes which program runs; `value` is the entry). An
@@ -334,13 +338,16 @@ With `--dry-run` nothing is downloaded, and the document says what would be:
 
 ```json
 { "schemaVersion": 1, "status": "would-install", "dryRun": true, "label": "jdk 21.0.9+10 temurin",
+  "tool": "jdk", "version": "21.0.9+10", "vendor": "temurin", "fx": false,
   "url": "https://github.com/adoptium/…/OpenJDK21U-jdk_x64_linux_hotspot_21.0.9_10.tar.gz",
-  "signedBy": "Adoptium", "checksumAlgorithm": "sha256", "wouldBeDefault": false, "behind": null }
+  "signedBy": "Adoptium", "checksumAlgorithm": "sha256", "wouldBeDefault": false, "behind": null,
+  "changes": [], "notes": [] }
 ```
 
 `status` is `would-install`, or `would-refuse` when the source publishes no checksum or signature
 jkit can check (the real install needs `--allow-unverified`); an install already there is
-`already-installed`, as without `--dry-run`. `signedBy` is whose signature the install would
+`already-installed`, as without `--dry-run` (every install document has `dryRun`). `changes` lists
+only the version lists fetched to decide. `signedBy` is whose signature the install would
 check (it is only fetched then), and `checksumAlgorithm` is null when there is no checksum.
 
 ## `jkit upgrade [tool[@major]] [vendor] [--dry-run] --json`
@@ -430,7 +437,7 @@ latest release (`jkit pin jdk@latest`, written as `jdk = "latest"`). With the sh
 
 `removed` is false (and nothing changes) when the file didn't pin the tool.
 
-## `jkit sync [--dry-run] --json`
+## `jkit sync [-n|--dry-run] --json`
 
 ```json
 {
@@ -524,8 +531,11 @@ own `changes`, as a `file` `update`.
 
 `status`: `up-to-date`, `available` (with `--check`), `updated` (a release-archive install,
 replaced in place: `changes` names the binary), or `managed` (installed with a package manager,
-left alone: `command` is what updates it). `installedWith`: `homebrew`, `deb`, `rpm`, `winget`,
-`msi` (the Windows `.msi`, either scope) or `archive`. `latest` is the newest stable release; pre-releases are on the releases page only.
+left alone: `command` is what updates it, or null when jkit can't tell which package manager it
+was). `installedWith`: `homebrew`, `deb`, `rpm`, `winget`, `msi` (the Windows `.msi`, either
+scope), `other` (Nix, Scoop, another package manager, or a copy in `/usr/bin` that dpkg and rpm
+don't own) or `archive`. After an update on Linux and macOS, `changes` also names the old
+binary, kept as `jkit.old` beside the new one until the next update. `latest` is the newest stable release; pre-releases are on the releases page only.
 
 ## `jkit remove <tool>@<version> [vendor] --json`
 

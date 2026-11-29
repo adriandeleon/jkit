@@ -1,0 +1,210 @@
+package dev.jkit.cli;
+
+import dev.jkit.core.Config;
+import dev.jkit.core.Fs;
+import dev.jkit.core.Installed;
+import dev.jkit.core.Store;
+import dev.jkit.model.Perms;
+import dev.jkit.model.Tool;
+import dev.jkit.model.Vendor;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeSet;
+import java.util.stream.Stream;
+
+/**
+ * The links in {@code ~/.jkit/current/}: one per release, pointing at its newest installed build,
+ * so an IDE's JDK, {@code org.gradle.java.home} or a script can name {@code current/jdk/21} and
+ * keep working after {@code jkit upgrade} and {@code jkit prune} replace the build.
+ *
+ * <ul>
+ *   <li>JDKs: {@code current/jdk/21-temurin} (and {@code 21-zulu-fx} for JavaFX builds) per vendor,
+ *       and {@code current/jdk/21}: the default vendor's newest 21, else the newest plain 21.</li>
+ *   <li>Maven and Gradle: {@code current/maven/3.9}, {@code current/gradle/8.14}; sbt:
+ *       {@code current/sbt/1}. A release is what {@code jkit upgrade} upgrades within.</li>
+ * </ul>
+ * Early-access builds get no link. Each command that adds or removes builds brings the links up
+ * to date and reports each one it changed, like the global links.
+ */
+final class CurrentLinks {
+    private CurrentLinks() { }
+
+    private static final List<Tool> TOOLS = List.of(Tool.JDK, Tool.MAVEN, Tool.GRADLE, Tool.SBT);
+
+    /** Brings every tool's links up to date, adding each one changed to {@code report}. */
+    static void refresh(Context ctx, Changes report) {
+        refresh(ctx, report, ctx.config);
+    }
+
+    /**
+     * {@link #refresh(Context, Changes)} with {@code config}'s default vendors (config set just
+     * changed them). The first time, when current/ isn't there yet, it says so in one line instead
+     * of one per link: an existing home gets a link for every release at once.
+     */
+    static void refresh(Context ctx, Changes report, Config config) {
+        if (!Files.isDirectory(ctx.home.root())) {
+            return;
+        }
+        Path root = ctx.home.root().resolve("current");
+        try (Store.Lock _ = ctx.store.linkLock()) {
+            // under the lock: two first installs at once say it once
+            boolean first = !Files.exists(root, java.nio.file.LinkOption.NOFOLLOW_LINKS);
+            int made = 0;
+            for (Tool tool : TOOLS) {
+                made += refresh(ctx, tool, first ? null : report, config);
+            }
+            if (first && made > 0) {
+                report.folder(root, true);
+                report.note("made " + Changes.tilde(root.toString()) + " with a link per release to its newest build ("
+                        + made + (made == 1 ? " link" : " links") + ", e.g. current/jdk/21): point an IDE or Gradle there"
+                        + " and it follows jkit upgrade");
+            }
+        } catch (IOException | RuntimeException e) {
+            report.note("warning: could not update the links in " + Changes.tilde(ctx.home.root().resolve("current")
+                    .toString()) + ": " + Errors.describe(e).getMessage());
+        }
+    }
+
+    /** The links changed for {@code tool}, each added to {@code report} unless it is null. */
+    private static int refresh(Context ctx, Tool tool, Changes report, Config config) throws IOException {
+        Plan plan = plan(ctx, tool, config);
+        Path dir = ctx.home.current(tool);
+        for (Map.Entry<String, Path> e : plan.point().entrySet()) {
+            Perms.mkdirs(dir);
+            Path link = dir.resolve(e.getKey());
+            ctx.os.pointLink(link, e.getValue());
+            if (report != null) {
+                report.link(link, e.getValue());
+            }
+        }
+        for (String name : plan.remove()) {
+            Path link = dir.resolve(name);
+            ctx.os.removeLink(link);
+            if (report != null) {
+                report.link(link, null);
+            }
+        }
+        return plan.point().size() + plan.remove().size();
+    }
+
+    /** What would change: links to point (name → install) and links to remove. */
+    record Plan(Map<String, Path> point, List<String> remove) {
+        boolean isEmpty() {
+            return point.isEmpty() && remove.isEmpty();
+        }
+    }
+
+    static Plan plan(Context ctx, Tool tool, Config config) throws IOException {
+        Map<String, Path> wanted = wanted(tool, ctx.store.list(tool), config.defaultVendor(tool));
+        Path dir = ctx.home.current(tool);
+        Map<String, Path> have = new LinkedHashMap<>();
+        java.util.Set<String> theirs = new java.util.HashSet<>(); // entries of the user's, by name
+        if (Files.isDirectory(dir)) {
+            try (Stream<Path> children = Files.list(dir)) {
+                for (Path child : children.toList()) {
+                    String name = child.getFileName().toString();
+                    if (name.startsWith(".")) {
+                        continue; // not a release (Windows keeps a .<name>.target beside each junction)
+                    }
+                    theirs.add(name); // until it turns out to be one of jkit's
+                    Path target = ctx.os.readLink(child);
+                    // jkit's links point into tools/: a link of the user's to /usr/lib/jvm stays theirs
+                    if (target != null && target.toAbsolutePath().normalize()
+                            .startsWith(ctx.home.toolsRoot().toAbsolutePath().normalize())) {
+                        have.put(name, target);
+                        theirs.remove(name);
+                    }
+                }
+            }
+        }
+        Map<String, Path> point = new LinkedHashMap<>();
+        for (Map.Entry<String, Path> e : wanted.entrySet()) {
+            Path target = have.get(e.getKey());
+            if (!theirs.contains(e.getKey()) && (target == null || !Fs.same(target, e.getValue()))) {
+                point.put(e.getKey(), e.getValue());
+            }
+        }
+        List<String> remove = new ArrayList<>(have.keySet().stream().filter(n -> !wanted.containsKey(n)).toList());
+        return new Plan(point, remove);
+    }
+
+    /** {@code jkit prune --dry-run}'s lines for the links that would change. */
+    static List<String> wouldChange(Context ctx) throws IOException {
+        List<String> out = new ArrayList<>();
+        if (!Files.isDirectory(ctx.home.root())) {
+            return out;
+        }
+        for (Tool tool : TOOLS) {
+            Plan plan = plan(ctx, tool, ctx.config);
+            Path dir = ctx.home.current(tool);
+            plan.point().forEach((name, target) -> out.add("would point " + Changes.tilde(dir.resolve(name).toString())
+                    + " → " + Changes.tilde(target.toString())));
+            plan.remove().forEach(name -> out.add("would remove the link " + Changes.tilde(dir.resolve(name).toString())));
+        }
+        return out;
+    }
+
+    /**
+     * For doctor: the links in current/ that don't point at their release's newest build (a build
+     * folder deleted by hand, a default vendor changed in config.toml). Empty before current/ exists.
+     */
+    static List<String> outOfDate(Context ctx) throws IOException {
+        List<String> out = new ArrayList<>();
+        if (!Files.isDirectory(ctx.home.root().resolve("current"))) {
+            return out;
+        }
+        for (Tool tool : TOOLS) {
+            Plan plan = plan(ctx, tool, ctx.config);
+            plan.point().keySet().forEach(n -> out.add(tool.storeDir() + "/" + n));
+            plan.remove().forEach(n -> out.add(tool.storeDir() + "/" + n));
+        }
+        return out;
+    }
+
+    /** Link name to install folder: newest build first wins each name. */
+    static Map<String, Path> wanted(Tool tool, List<Installed> installs, Vendor defaultVendor) {
+        Map<String, Path> out = new LinkedHashMap<>();
+        List<Installed> releases = new ArrayList<>();
+        for (Installed i : installs) { // newest first
+            if (!i.version().isPreRelease()) {
+                releases.add(i);
+            }
+        }
+        if (tool != Tool.JDK) {
+            for (Installed i : releases) {
+                out.putIfAbsent(release(tool, i), i.home());
+            }
+            return out;
+        }
+        TreeSet<Integer> majors = new TreeSet<>();
+        for (Installed i : releases) {
+            majors.add(i.major());
+            if (i.vendor() != null) {
+                out.putIfAbsent(i.major() + "-" + i.vendor().name() + (i.fx() ? "-fx" : ""), i.home());
+            }
+        }
+        for (int major : majors) {
+            List<Installed> plain = releases.stream().filter(i -> i.major() == major && !i.fx()).toList();
+            Installed pick = plain.stream().filter(i -> defaultVendor != null && defaultVendor.equals(i.vendor()))
+                    .findFirst()
+                    .or(() -> plain.stream().filter(i -> i.vendor() == null || !i.vendor().isGraalVmBased()).findFirst())
+                    .or(() -> plain.stream().findFirst())
+                    .orElse(null);
+            if (pick != null) {
+                out.put(String.valueOf(major), pick.home());
+            }
+        }
+        return out;
+    }
+
+    /** 3.9 for Maven and Gradle, 1 for sbt: the release a build belongs to. */
+    private static String release(Tool tool, Installed i) {
+        return tool == Tool.SBT ? String.valueOf(i.version().part(0))
+                : i.version().part(0) + "." + i.version().part(1);
+    }
+}

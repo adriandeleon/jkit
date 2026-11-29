@@ -159,7 +159,9 @@ final class Resolve {
     /** Like above; {@code command} (use, remove or exec) is what the hints suggest running again. */
     static List<Installed> installed(Context ctx, ToolSpec spec, Vendor vendor, String typedVendor, boolean fx,
                                      String command) throws IOException {
-        List<Installed> all = ctx.store.find(spec.tool(), spec.version(), vendor);
+        boolean remove = command.equals("remove");
+        List<Installed> all = remove ? ctx.store.findAll(spec.tool(), spec.version(), vendor)
+                : ctx.store.find(spec.tool(), spec.version(), vendor);
         List<Installed> plain = all.stream().filter(i -> !i.fx()).toList();
         List<Installed> withFx = all.stream().filter(Installed::fx).toList();
         List<Installed> matches = fx ? withFx : plain.isEmpty() ? withFx : plain;
@@ -178,9 +180,19 @@ final class Resolve {
         } else if (!command.equals("remove")) {
             hints.add("install it:          " + install);
         }
+        for (Installed early : ctx.store.findAll(spec.tool(), spec.version(), vendor)) {
+            if (early.version().isPreRelease() && (early.fx() == fx || !fx)) {
+                // a release was asked for: an early-access build counts only when named
+                hints.add("an early-access build is installed: jkit " + command + " " + spec.tool().id() + "@"
+                        + early.version().raw() + (early.vendor() == null ? "" : " " + early.vendor().name())
+                        + (command.equals("exec") ? " -- <command>" : ""));
+                break;
+            }
+        }
         if (vendor != null) {
             TreeSet<String> others = new TreeSet<>();
-            for (Installed i : ctx.store.find(spec.tool(), spec.version(), null)) {
+            for (Installed i : remove ? ctx.store.findAll(spec.tool(), spec.version(), null)
+                    : ctx.store.find(spec.tool(), spec.version(), null)) {
                 if (i.fx() == fx || !fx) { // with --fx, only vendors that have an fx build
                     others.add(i.vendor().name());
                 }
@@ -193,6 +205,36 @@ final class Resolve {
         }
         throw new JkitException(JkitException.NOT_INSTALLED,
                 "no installed " + what + " matches " + versionText + vendorText, hints.toArray(String[]::new));
+    }
+
+    /**
+     * For a release pin or spec ({@code 28}) that no installed release matches: the installed
+     * pre-release that would match it, as one more way out besides installing the release (which
+     * may not be out yet); null when there is none. It never replaces the install or sync advice:
+     * a project file shared with a team shouldn't move to an early-access build by default.
+     */
+    static String earlyAccessHint(Context ctx, Tool tool, String version, Vendor vendor) {
+        if (version == null || Version.parse(version).isPreRelease()) {
+            return null;
+        }
+        try {
+            for (Installed i : ctx.store.findAll(tool, version, vendor)) {
+                if (i.version().isPreRelease()) {
+                    String kind = tool.hasVendors() ? "early-access build" : "pre-release";
+                    return "or, to use the " + kind + " " + i.version().raw() + " that is installed: jkit pin "
+                            + tool.id() + "@" + earlyAccessSpec(i.version()) + (vendor == null || i.vendor() == null ? ""
+                                    : " " + i.vendor().name());
+                }
+            }
+        } catch (IOException e) {
+            // no hint
+        }
+        return null;
+    }
+
+    /** {@code 28-ea} for {@code 28-ea+3}: the early-access spec that keeps matching newer builds of it. */
+    static String earlyAccessSpec(Version v) {
+        return v.raw().replaceFirst("\\+.*$", "");
     }
 
     /**

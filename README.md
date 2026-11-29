@@ -92,7 +92,8 @@ of downloading its own) or `~/.m2/toolchains.xml`
 jkit is new (first release November 2026) and before 1.0, and releases have come fast while it's
 young; each change is in the [CHANGELOG](CHANGELOG.md). What already stays stable:
 
-- Exit codes: `0` ok, `1` failure, `2` bad arguments, `3` not installed.
+- Exit codes: `0` ok, `1` failure, `2` bad arguments, `3` not installed (`jkit exec` passes the
+  command's own through, and `126`/`127` when it can't start or isn't found).
 - `--json` documents: fields are only added; a removed, renamed or changed field bumps
   `schemaVersion` ([json.md](docs/json.md#versioning)).
 - Project files: unknown keys and tools only warn, so a `jkit.toml` written for a newer jkit
@@ -139,7 +140,9 @@ and for the `.msi` a command that installs the newer `.msi`.
 - The global default is a link, `~/.jkit/global/<tool>`, which the hook puts on `PATH` and uses for
   `JAVA_HOME`, `MAVEN_HOME`, `GRADLE_HOME`, `SBT_HOME` and `GRAALVM_HOME`; point an IDE at
   `~/.jkit/global/jdk` and it follows `jkit use … --global`. `jkit use` without `--global`
-  changes only the current shell, through the hook.
+  changes only the current shell, through the hook. `~/.jkit/current/` holds a link per release to
+  its newest build, which `install`, `upgrade`, `remove`, `prune`, `sync` and
+  `config set jdk.vendor` keep current (`jkit prune --links` does only that).
 - Downloads come over https only and are checked against their source's checksum (SHA-256 or
   stronger; SHA-1 only, as for old Maven, installs marked unverified; none is refused, except for
   Corretto, which publishes only a signature). Temurin,
@@ -159,6 +162,7 @@ and for the `.msi` a command that installs the newer `.msi`.
 | --- | --- |
 | `~/.jkit/tools/<tool>/<version>` | installed JDKs, Maven, Gradle and sbt |
 | `~/.jkit/global/` | links to the global defaults |
+| `~/.jkit/current/` | a link per release to its newest build (`current/jdk/21`, `current/jdk/21-zulu`, `current/maven/3.9`), for IDEs and Gradle: still there after `upgrade` and `prune` |
 | `~/.jkit/index/` | version lists, cached 24 h (`--refresh` refetches, `--offline` uses only the cache) |
 | `~/.jkit/tmp/` | work folders of a running `install`, `remove` or `self-update`; `jkit prune` clears leftovers |
 | `~/.jkit/config.toml` | settings (below) |
@@ -186,7 +190,8 @@ and with auto-switch on, bash, zsh and fish switch on `cd`. See
 - [docs/json.md](docs/json.md): `--json` output for editors and tools.
 - [docs/windows.md](docs/windows.md): the PowerShell hook, `jkit env --install`, the VC++ runtime.
 - IDEs: point IntelliJ IDEA, VS Code, Eclipse or NetBeans at `~/.jkit/global/jdk`, which follows
-  `jkit use … --global`, or at one build in `~/.jkit/tools/jdk/`
+  `jkit use … --global`, or at a release in `~/.jkit/current/jdk/` (`21`, `17-zulu`), which follows
+  `jkit upgrade` within it
   ([how, for each](https://jkit-project.dev/guides/ides/)). [Editora](https://editora-project.dev/)
   0.29.0+ drives every jkit command itself.
 - CI and containers: the same `jkit.toml` gives CI the versions developers have, on any CI

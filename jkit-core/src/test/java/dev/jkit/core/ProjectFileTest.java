@@ -230,6 +230,7 @@ class ProjectFileTest {
         ProjectSpec spec = find("home/p");
         assertThat(spec.get(Tool.JDK)).isEqualTo(new PinnedTool(Tool.JDK, "21.0.5+11.0.LTS", Vendor.of("temurin"), false));
         assertThat(spec.get(Tool.GRADLE).version()).isEqualTo("8.10");
+        assertThat(spec.get(Tool.GRADLE).exact()).isFalse(); // a prefix, as mise reads it
         assertThat(spec.tools()).doesNotContainKey(Tool.MAVEN);
         assertThat(spec.warnings()).containsExactly(
                 file + ":4: 'system' is not a version jkit can use, skipped",
@@ -249,7 +250,7 @@ class ProjectFileTest {
         assertThat(none.tools()).isEmpty();
         assertThat(none.skipped()).containsExactly(Tool.JDK);
         assertThat(none.warnings()).containsExactly(bad + ":1: 'system' is not a Java version (jkit reads numbers"
-                + " such as 21 or 17.0.2, and jenv names such as temurin64-21.0.5), skipped");
+                + " such as 21 or 17.0.2, jenv names such as temurin64-21.0.5 and names such as temurin-21), skipped");
     }
 
     @Test
@@ -416,6 +417,22 @@ class ProjectFileTest {
     }
 
     @Test
+    void aVendorInTheVersionAndLtsAreSkippedWithWhatToWrite() throws IOException {
+        Path file = write("home/v/jkit.toml", "[tools]\njdk = \"21-zulu\"\n");
+        assertThat(find("home/v").tools()).isEmpty();
+        assertThat(find("home/v").warnings()).containsExactly(file + ":2: jdk = '21-zulu': '-zulu' isn't part of a"
+                + " version; write jdk = { version = \"21\", vendor = \"zulu\" }, skipped");
+        Files.writeString(file, "[tools]\njdk = \"lts\"\n");
+        assertThat(find("home/v").warnings()).singleElement().asString().contains("jdk = 'lts': moves when");
+    }
+
+    @Test
+    void aJavaVersionFileTakesToolVersionsNames() throws IOException {
+        write("home/m/.java-version", "temurin-21\n");
+        assertThat(find("home/m").get(Tool.JDK)).isEqualTo(new PinnedTool(Tool.JDK, "21", Vendor.of("temurin"), false));
+    }
+
+    @Test
     @DisabledOnOs(OS.WINDOWS)
     void aProjectFileAboveAFolderOthersCanWriteIsReportedAsIgnored() throws IOException {
         // repo/build made by a container, chmod 777: the search stops there, and status says why
@@ -425,6 +442,10 @@ class ProjectFileTest {
         assertThat(ProjectFile.find(tmp.resolve("home/repo/build"), env)).isEmpty();
         assertThat(ProjectFile.skipped(tmp.resolve("home/repo/build"), env).orElseThrow())
                 .contains("repo/jkit.toml").contains("doesn't look above").contains("every user can write to the folder");
+        // a file above home would never have applied: nothing to report
+        Files.delete(tmp.resolve("home/repo/jkit.toml"));
+        write(".tool-versions", "java 21\n");
+        assertThat(ProjectFile.skipped(tmp.resolve("home/repo/build"), env)).isEmpty();
     }
 
     @Test

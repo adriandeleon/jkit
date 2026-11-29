@@ -36,7 +36,28 @@ class ProjectIdsTest {
         assertThat(SdkmanIds.tool("maven")).isEqualTo(Tool.MAVEN);
         assertThat(SdkmanIds.tool("sbt")).isEqualTo(Tool.SBT);
         assertThat(SdkmanIds.tool("kotlin")).isNull();
-        assertThat(SdkmanIds.parse(Tool.GRADLE, "8.10")).isEqualTo(new PinnedTool(Tool.GRADLE, "8.10", null, false));
+        // exact, as SDKMAN means it: 8.10 itself, not the newest 8.10.x
+        PinnedTool gradle = SdkmanIds.parse(Tool.GRADLE, "8.10");
+        assertThat(gradle).isEqualTo(new PinnedTool(Tool.GRADLE, "8.10", null, false, true));
+        assertThat(gradle.match()).isEqualTo("8.10.0"); // shown as written, matched as that release only
+        assertThat(Version.parse("8.10").matches(gradle.match())).isTrue();
+        assertThat(Version.parse("8.10.2").matches(gradle.match())).isFalse();
+        assertThat(SdkmanIds.parse(Tool.MAVEN, "3.9.9").version()).isEqualTo("3.9.9");
+        // .tool-versions: a prefix, as mise reads it (mise use gradle@8 writes gradle 8)
+        assertThat(ToolVersionsIds.parse(Tool.GRADLE, "8")).isEqualTo(new PinnedTool(Tool.GRADLE, "8", null, false));
+        assertThat(ToolVersionsIds.parse(Tool.MAVEN, "4.0.0-rc-4").version()).isEqualTo("4.0.0-rc-4");
+    }
+
+    @Test
+    void readsMandrelAndNikReleaseIds() {
+        assertThat(SdkmanIds.parse(Tool.JDK, "24.1.1.r23-mandrel"))
+                .isEqualTo(new PinnedTool(Tool.JDK, "23+24.1.1", Vendor.of("mandrel"), false));
+        java.util.List<String> notes = new java.util.ArrayList<>();
+        assertThat(SdkmanIds.parse(Tool.JDK, "23.1.5.r21-nik", notes))
+                .isEqualTo(new PinnedTool(Tool.JDK, "21", Vendor.of("liberica-nik"), false));
+        assertThat(notes).singleElement().asString().contains("Liberica NIK 23.1.5 for Java 21");
+        assertThatThrownBy(() -> SdkmanIds.parse(Tool.JDK, "17.0.13.crac-zulu")).hasMessageContaining("CRaC build");
+        assertThatThrownBy(() -> ToolVersionsIds.parse(Tool.JDK, "lts")).hasMessageContaining("moves when a new LTS");
     }
 
     @Test
@@ -45,7 +66,7 @@ class ProjectIdsTest {
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("no vendor suffix");
         assertThatThrownBy(() -> SdkmanIds.parse(Tool.JDK, "21.0.5-nope"))
                 .hasMessageContaining("unknown SDKMAN vendor 'nope'");
-        assertThatThrownBy(() -> SdkmanIds.parse(Tool.JDK, "22.3.r17-mandrel"))
+        assertThatThrownBy(() -> SdkmanIds.parse(Tool.JDK, "22.3.r17-graalce"))
                 .hasMessageContaining("release id");
         assertThatThrownBy(() -> SdkmanIds.parse(Tool.MAVEN, "local")).hasMessageContaining("not a version");
     }

@@ -29,7 +29,7 @@ final class ProgressBar implements Http.Progress {
 
     /** One that prints {@code start} when the download starts. */
     ProgressBar(PrintStream err, String start) {
-        this(err, start, System.console() != null, System::nanoTime);
+        this(err, start, Terminal.stderr(), System::nanoTime);
     }
 
     ProgressBar(PrintStream err, boolean terminal, LongSupplier clock) {

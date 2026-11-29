@@ -57,6 +57,16 @@ final class UserEnvSetup {
      * java on PATH, and a MAVEN_HOME of the user's own stays theirs.
      */
     static Map<String, String> install(JkitHome home, Map<String, String> current, Changes report) {
+        return install(home, current, report, System.getenv());
+    }
+
+    /**
+     * {@link #install(JkitHome, Map, Changes)}; {@code vars} expands the {@code %USERPROFILE%} and
+     * other references the user's environment holds unexpanded, so an entry written that way
+     * counts as the same folder.
+     */
+    static Map<String, String> install(JkitHome home, Map<String, String> current, Changes report,
+                                       Map<String, String> vars) {
         Map<String, String> writes = new LinkedHashMap<>();
         List<String> bins = new ArrayList<>();
         for (Tool tool : TOOLS) {
@@ -66,7 +76,7 @@ final class UserEnvSetup {
             }
             String var = tool.homeVariable();
             String before = current.get(var);
-            if (!same(before, link.toString())) {
+            if (!sameFolder(before, link.toString(), vars)) {
                 if (before != null && !before.isBlank()) {
                     if (insideTools(home, before)) {
                         // one of jkit's own installs, set by hand: nothing of the user's to keep
@@ -91,7 +101,7 @@ final class UserEnvSetup {
         List<String> path = entries(current.get("Path"));
         List<String> added = new ArrayList<>();
         for (String bin : bins) {
-            if (path.stream().noneMatch(e -> same(e, bin))) {
+            if (path.stream().noneMatch(e -> sameFolder(e, bin, vars))) {
                 added.add(bin);
                 report.userEnv(Changes.Change.Type.USER_ENV_PATH_ADD, "PATH", bin);
             }
@@ -123,6 +133,12 @@ final class UserEnvSetup {
      * and the value install replaced comes back.
      */
     static Map<String, String> uninstall(JkitHome home, Map<String, String> current, Changes report) {
+        return uninstall(home, current, report, System.getenv());
+    }
+
+    /** {@link #uninstall(JkitHome, Map, Changes)}, expanding references with {@code vars} as install does. */
+    static Map<String, String> uninstall(JkitHome home, Map<String, String> current, Changes report,
+                                         Map<String, String> vars) {
         Map<String, String> writes = new LinkedHashMap<>();
         List<String> bins = new ArrayList<>();
         for (Tool tool : TOOLS) {
@@ -131,7 +147,7 @@ final class UserEnvSetup {
             String saved = savedVariable(tool);
             String before = current.get(saved);
             boolean restore = before != null && !before.isBlank();
-            if (same(current.get(var), link)) {
+            if (sameFolder(current.get(var), link, vars)) {
                 if (restore && !exists(before)) {
                     // a folder that's gone (an old JDK uninstalled since) would only break programs
                     report.note("didn't put back " + var + "=" + before + ", which was set before jkit env --install:"
@@ -161,7 +177,7 @@ final class UserEnvSetup {
         List<String> parts = List.of(raw.split(Pattern.quote(File.pathSeparator), -1));
         List<String> kept = new ArrayList<>();
         for (String entry : parts) {
-            if (!entry.isBlank() && bins.stream().anyMatch(b -> same(entry, b))) {
+            if (!entry.isBlank() && bins.stream().anyMatch(b -> sameFolder(entry, b, vars))) {
                 report.userEnv(Changes.Change.Type.USER_ENV_PATH_REMOVE, "PATH", entry);
             } else {
                 kept.add(entry);
@@ -207,8 +223,8 @@ final class UserEnvSetup {
             return null;
         }
         try {
-            return same(env.read(List.of(tool.homeVariable())).get(tool.homeVariable()),
-                    ctx.home.global(tool).toAbsolutePath().normalize().toString());
+            return sameFolder(env.read(List.of(tool.homeVariable())).get(tool.homeVariable()),
+                    ctx.home.global(tool).toAbsolutePath().normalize().toString(), ctx.env);
         } catch (IOException e) {
             return null;
         }
@@ -241,8 +257,8 @@ final class UserEnvSetup {
         Map<String, String> current = env.read(names());
         Changes report = new Changes(ctx);
         Map<String, String> writes = install
-                ? install(ctx.home, current, report)
-                : uninstall(ctx.home, current, report);
+                ? install(ctx.home, current, report, ctx.env)
+                : uninstall(ctx.home, current, report, ctx.env);
         if (!writes.isEmpty()) {
             env.write(writes);
         }
@@ -287,6 +303,34 @@ final class UserEnvSetup {
             return false;
         }
         return trim(a).toLowerCase(Locale.ROOT).equals(trim(b).toLowerCase(Locale.ROOT));
+    }
+
+    /** {@link #same}, after expanding {@code %NAME%} references with {@code vars}, as Windows does. */
+    static boolean sameFolder(String a, String b, Map<String, String> vars) {
+        return same(expand(a, vars), expand(b, vars));
+    }
+
+    private static final Pattern REFERENCE = Pattern.compile("%([^%;]+)%");
+
+    /** {@code %USERPROFILE%\.jkit} → {@code C:\Users\me\.jkit}; names match without case, unknown ones stay. */
+    static String expand(String value, Map<String, String> vars) {
+        if (value == null || value.indexOf('%') < 0) {
+            return value;
+        }
+        java.util.regex.Matcher m = REFERENCE.matcher(value);
+        StringBuilder out = new StringBuilder();
+        while (m.find()) {
+            String found = null;
+            for (Map.Entry<String, String> e : vars.entrySet()) {
+                if (e.getKey().equalsIgnoreCase(m.group(1))) {
+                    found = e.getValue();
+                    break;
+                }
+            }
+            m.appendReplacement(out, java.util.regex.Matcher.quoteReplacement(found != null ? found : m.group()));
+        }
+        m.appendTail(out);
+        return out.toString();
     }
 
     private static String trim(String s) {

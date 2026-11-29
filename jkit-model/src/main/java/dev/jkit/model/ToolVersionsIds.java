@@ -41,6 +41,11 @@ public final class ToolVersionsIds {
 
     private ToolVersionsIds() { }
 
+    /** Whether {@code name} is a JDK vendor jkit knows by that name (temurin, zulu, corretto, …). */
+    public static boolean knownVendor(String name) {
+        return KNOWN.contains(name.toLowerCase(java.util.Locale.ROOT));
+    }
+
     /** The tool for a {@code .tool-versions} name, or {@code null} for ones jkit doesn't manage. */
     public static Tool tool(String name) {
         return switch (name.trim().toLowerCase(Locale.ROOT)) {
@@ -68,6 +73,10 @@ public final class ToolVersionsIds {
         if (text.equalsIgnoreCase("latest")) {
             return new PinnedTool(tool, null, null, false);
         }
+        if (text.equalsIgnoreCase("lts")) {
+            throw new IllegalArgumentException(PinnedTool.LTS_NOT_A_PIN);
+        }
+        // a prefix, as mise reads it (mise use gradle@8 writes gradle 8): newest 8.x
         if (tool != Tool.JDK || (!text.isEmpty() && Character.isDigit(text.charAt(0)))) {
             requireVersion(text, value);
             return new PinnedTool(tool, text, null, false);

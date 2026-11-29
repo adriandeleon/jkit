@@ -182,6 +182,21 @@ class ShellEnvTest {
     }
 
     @Test
+    void aJavaHomeChangedByHandKeepsItsPlaceOnPathWhenAnotherToolSwitches(@TempDir Path tmp) throws Exception {
+        Path mine = Files.createDirectories(tmp.resolve("jdk11/bin")).getParent();
+        Path maven = Path.of("/h/.jkit/tools/maven/3.9.9");
+        Map<String, String> env = new HashMap<>(Map.of("PATH", "/usr/bin"));
+        apply(env, ShellEnv.use(env, home, Tool.JDK, jdk21, false));
+        // export JAVA_HOME=/opt/jdk11 PATH=/opt/jdk11/bin:$PATH, over jkit use jdk@21
+        env.put("JAVA_HOME", mine.toString());
+        env.put("PATH", path(bin(mine), env.get("PATH")));
+        Map<String, String> next = ShellEnv.use(env, home, Tool.MAVEN, maven, false);
+        // java stays the JDK that JAVA_HOME names: jkit's 21 doesn't jump back ahead of it
+        assertThat(next).doesNotContainKey("JAVA_HOME");
+        assertThat(next.get("PATH")).isEqualTo(path(bin(maven), bin(mine), bin(jdk21), "/usr/bin"));
+    }
+
+    @Test
     void aJavaHomeChangedByHandIsKeptWhenAnotherProjectApplies(@TempDir Path tmp) throws Exception {
         Path mine = Files.createDirectories(tmp.resolve("my-jdk/bin")).getParent();
         Map<String, String> env = new HashMap<>(Map.of("PATH", "/usr/bin"));

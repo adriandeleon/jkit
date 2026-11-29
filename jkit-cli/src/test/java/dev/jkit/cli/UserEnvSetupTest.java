@@ -98,6 +98,21 @@ class UserEnvSetupTest {
     }
 
     @Test
+    void installReadsPercentReferencesAsTheFoldersTheyName() {
+        // the user environment holds %USERPROFILE%\.jkit\... unexpanded: still jkit's own entries
+        Map<String, String> vars = Map.of("UserProfile", tmp.resolve("user").toAbsolutePath().toString());
+        String sep = File.separator;
+        String jdkRef = "%USERPROFILE%" + sep + ".jkit" + sep + "global" + sep + "jdk";
+        Map<String, String> current = Map.of("JAVA_HOME", jdkRef, "Path", path(jdkRef + sep + "bin", mavenBin));
+        Map<String, String> writes = UserEnvSetup.install(home, current, new Changes(ctx), vars);
+        assertThat(writes).containsOnlyKeys("MAVEN_HOME"); // no JKIT_SAVED_JDK, no second PATH entry
+        Map<String, String> after = new HashMap<>(current);
+        after.putAll(writes);
+        assertThat(UserEnvSetup.uninstall(home, after, new Changes(ctx), vars))
+                .containsEntry("JAVA_HOME", null).containsEntry("Path", "");
+    }
+
+    @Test
     void installReplacesAnotherValueAndSaysWhatItWas() {
         Changes report = new Changes(ctx);
         Map<String, String> writes = UserEnvSetup.install(home, Map.of("JAVA_HOME", "C:\\Program Files\\Java\\jdk-11"), report);

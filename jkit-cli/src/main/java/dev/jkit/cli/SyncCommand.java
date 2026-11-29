@@ -32,7 +32,7 @@ final class SyncCommand implements Callable<Integer> {
             description = "Install pins even when a download has no published checksum, or its publisher's signature can't be checked.")
     boolean allowUnverified;
 
-    @Option(names = "--dry-run", description = "Only list what would be installed.")
+    @Option(names = {"-n", "--dry-run"}, description = "Only list what would be installed.")
     boolean dryRun;
 
     @Mixin
@@ -132,7 +132,11 @@ final class SyncCommand implements Callable<Integer> {
     }
 
     /** Updates the toolchains files with jkit's entries if a JDK was installed (or, dry, would be). */
+    /** The toolchains files and the links in current/, after pins were installed. */
     private void refreshToolchains(Context ctx, List<Step> steps, Changes report) {
+        if (!dryRun && steps.stream().anyMatch(s -> s.status().equals("installed"))) {
+            CurrentLinks.refresh(ctx, report);
+        }
         boolean jdk = steps.stream().anyMatch(s -> s.pin().tool().storeTool() == Tool.JDK
                 && (s.status().equals("installed") || s.status().equals("would-install")));
         if (!jdk) {
@@ -152,8 +156,19 @@ final class SyncCommand implements Callable<Integer> {
         }
         String vendorName = pin.vendor() == null ? null : pin.vendor().name();
         boolean pre = pin.version() != null && Version.parse(pin.version()).isPreRelease();
-        Artifact artifact = InstallCommand.artifact(ctx, pin.spec(), Resolve.knownVendor(ctx, pin.spec(), vendorName),
-                pin.fx(), pre);
+        Artifact artifact;
+        try {
+            artifact = InstallCommand.artifact(ctx, pin.spec(), Resolve.knownVendor(ctx, pin.spec(), vendorName),
+                    pin.fx(), pre);
+        } catch (JkitException e) {
+            String early = Resolve.earlyAccessHint(ctx, pin.tool(), pin.match(), pin.vendor());
+            if (early == null) {
+                throw e;
+            }
+            List<String> hints = new ArrayList<>(e.hints());
+            hints.add(early); // after what the error says to do: the release may just not be out yet
+            throw new JkitException(e.exitCode(), e.getMessage(), hints.toArray(String[]::new));
+        }
         if (dryRun) {
             // the real sync refuses a download it can't check; offline, the checksum isn't looked up.
             // One with a signature jkit can check (Corretto) is checked by that instead

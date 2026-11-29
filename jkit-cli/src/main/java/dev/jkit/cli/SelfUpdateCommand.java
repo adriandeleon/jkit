@@ -6,6 +6,7 @@ import dev.jkit.core.Signatures;
 import dev.jkit.core.WorkDirs;
 import dev.jkit.model.JkitException;
 import dev.jkit.model.Perms;
+import dev.jkit.model.ShellQuote;
 import dev.jkit.model.Version;
 import java.io.IOException;
 import java.io.PrintStream;
@@ -91,6 +92,11 @@ final class SelfUpdateCommand implements Callable<Integer> {
             say.println("jkit " + latest.version() + " is out (this is " + current + ")");
             report.note("to update: " + (how == null ? "jkit self-update" : how)
                     + (how == null ? "" : "  (jkit came from " + kind.what + ")"));
+        } else if (kind == SelfUpdate.Kind.OTHER) {
+            status = "managed";
+            say.println("jkit " + latest.version() + " is out (this is " + current + "); " + Changes.tilde(binary.toString())
+                    + " came from a package manager or sits in a system folder, so jkit doesn't replace it:"
+                    + " update it the way it was installed");
         } else if (kind != SelfUpdate.Kind.ARCHIVE) {
             status = "managed";
             say.println("jkit " + latest.version() + " is out (this is " + current + "); jkit came from " + kind.what
@@ -101,7 +107,11 @@ final class SelfUpdateCommand implements Callable<Integer> {
             SelfUpdate.requireSigned(ctx.http(), base, latest, sums, sumsCheck);
             List<Path> olds = update(ctx, base, latest, binary, report);
             say.println("updated jkit " + current + " → " + latest.version() + " at " + Changes.tilde(binary.toString()));
-            if (olds.size() == 1) {
+            if (olds.size() == 1 && !ctx.platform.isWindows()) {
+                report.note("the old binary stays as " + Changes.tilde(olds.get(0).toString())
+                        + " until the next self-update; to go back: mv " + ShellQuote.quote("bash", olds.get(0).toString())
+                        + " " + ShellQuote.quote("bash", binary.toString()));
+            } else if (olds.size() == 1) {
                 report.note("the old binary is " + Changes.tilde(olds.get(0).toString())
                         + " until the next self-update deletes it");
             } else if (!olds.isEmpty()) {

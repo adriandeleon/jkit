@@ -305,6 +305,11 @@ final class ConfigCommand implements Callable<Integer> {
     /** When the change takes effect, said in the terms of what it changes. */
     private static void after(Context ctx, Setting s, Changes report) {
         Config now = Config.load(ctx.home, Map.of());
+        if (s == Setting.JDK_VENDOR && Files.isDirectory(ctx.home.root().resolve("current"))) {
+            // current/jdk/21 is the default vendor's 21: by the new file and the environment, as
+            // every other command and doctor read it (JKIT_JDK_VENDOR wins over the file)
+            CurrentLinks.refresh(ctx, report, Config.load(ctx.home, ctx.env));
+        }
         switch (s) {
             case JDK_VENDOR -> report.note("jdk@… without a vendor now means " + now.jdkVendor()
                     + "; installed JDKs and the global default are unchanged");

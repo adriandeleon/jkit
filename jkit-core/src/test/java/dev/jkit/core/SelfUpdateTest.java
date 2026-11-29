@@ -98,7 +98,7 @@ class SelfUpdateTest {
     @Test
     void detectsHowJkitWasInstalled() {
         Set<Path> dpkg = Set.of(Path.of("/var/lib/dpkg/info/jkit.list"));
-        Set<Path> rpm = Set.of(Path.of("/var/lib/rpm"));
+        Set<Path> rpm = Set.of(Path.of("/var/lib/rpm"), Path.of("/usr/share/licenses/jkit/LICENSE"));
         assertThat(SelfUpdate.detect(Path.of("/opt/homebrew/Cellar/jkit/0.3.0/bin/jkit"), Platform.MACOS_AARCH64,
                 p -> false)).isEqualTo(SelfUpdate.Kind.HOMEBREW);
         assertThat(SelfUpdate.detect(Path.of("/home/linuxbrew/.linuxbrew/Cellar/jkit/0.3.0/bin/jkit"),
@@ -125,6 +125,14 @@ class SelfUpdateTest {
                 .isEqualTo(SelfUpdate.Kind.ARCHIVE);
         assertThat(SelfUpdate.detect(Path.of("/home/me/bin/jkit"), Platform.LINUX_X64, dpkg::contains))
                 .isEqualTo(SelfUpdate.Kind.ARCHIVE);
+        // a package jkit doesn't know (pacman, apk), or a copy by hand into /usr/bin: not replaced in place
+        assertThat(SelfUpdate.detect(Path.of("/usr/bin/jkit"), Platform.LINUX_X64, Set.of(Path.of("/var/lib/rpm"))::contains))
+                .isEqualTo(SelfUpdate.Kind.OTHER);
+        assertThat(SelfUpdate.detect(Path.of("/usr/bin/jkit"), Platform.LINUX_X64, p -> false)).isEqualTo(SelfUpdate.Kind.OTHER);
+        assertThat(SelfUpdate.detect(Path.of("/nix/store/abc-jkit-0.7.0/bin/jkit"), Platform.LINUX_X64, p -> false))
+                .isEqualTo(SelfUpdate.Kind.OTHER);
+        assertThat(SelfUpdate.detect(Path.of("C:/Users/me/scoop/apps/jkit/0.7.0/jkit.exe"), Platform.WINDOWS_X64, p -> false))
+                .isEqualTo(SelfUpdate.Kind.OTHER);
     }
 
     @Test
@@ -254,11 +262,13 @@ class SelfUpdateTest {
         Path bin = Files.createDirectories(tmp.resolve("bin"));
         Path binary = Files.writeString(bin.resolve("jkit"), "old");
         Files.setPosixFilePermissions(binary, PosixFilePermissions.fromString("rwxr-x---"));
-        assertThat(SelfUpdate.replace(fresh, binary, false)).isNull();
+        Path old = SelfUpdate.replace(fresh, binary, false);
+        assertThat(old).isEqualTo(bin.resolve("jkit.old"));
+        assertThat(Files.readString(old)).isEqualTo("old"); // to go back with one mv
         assertThat(Files.readString(binary)).contains("jkit 0.4.0");
         assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(binary))).isEqualTo("rwxr-x---");
         try (var left = Files.list(bin)) {
-            assertThat(left).containsExactly(binary); // no staged copy left behind
+            assertThat(left).containsExactlyInAnyOrder(binary, old); // no staged copy left behind
         }
     }
 
