@@ -96,14 +96,17 @@ final class DoctorInstallChecks {
 
     static void store(DoctorReport r) throws IOException {
         Store store = r.ctx.store;
-        for (Installed i : store.list(Tool.JDK)) {
-            if (i.vendor() != null && !dev.jkit.sources.FoojaySource.plausible(i.vendor().foojayName(), i.version())) {
-                // installed from foojay data that garbled the version (graalvm-ce 25.4.4.1): it sorts
-                // above every real build of its release
-                r.warn("jdk " + i.label() + " is filed under a version no JDK release has (foojay listed it"
-                        + " so), which looks newer than every real " + i.major() + "; jkit upgrade installs the"
-                        + " real newest beside it",
-                        "jkit upgrade jdk@" + i.major() + " " + i.vendor().name());
+        List<Installed> jdks = store.list(Tool.JDK);
+        for (Installed i : jdks) {
+            if (!Store.plausible(i)) {
+                // installed from foojay data that garbled the version (graalvm-ce 25.4.4.1): jkit
+                // ranks it below every real build, but it stays until removed
+                boolean real = jdks.stream().anyMatch(o -> Store.plausible(o) && o.major() == i.major()
+                        && i.vendor().equals(o.vendor()) && o.fx() == i.fx());
+                String remove = "jkit remove jdk@" + i.version().raw() + " " + i.vendor().name() + (i.fx() ? " --fx" : "");
+                r.warn("jdk " + i.label() + " is filed under a version no JDK release has (foojay listed it so);"
+                        + " jkit ranks it below every real " + i.major(),
+                        real ? remove : "jkit upgrade jdk@" + i.major() + " " + i.vendor().name() + ", then " + remove);
             }
         }
         int installs = 0;

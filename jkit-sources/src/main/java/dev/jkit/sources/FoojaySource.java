@@ -100,8 +100,20 @@ public final class FoojaySource {
 
     /** As above; with {@code pre}, early-access builds count too. */
     public List<Pkg> newestPerVendorAndMajor(Platform platform, boolean fx, boolean pre) throws IOException {
-        return packages(platform, "latest=available&release_status=ga" + (pre ? "&release_status=ea" : ""), fx);
+        // once per run: builds() asks for it for every release line, and with --refresh each ask
+        // would fetch the 300 KB list again
+        String key = platform.id() + "|" + fx + "|" + pre;
+        List<Pkg> known = newest.get(key);
+        if (known == null) {
+            known = List.copyOf(packages(platform, "latest=available&release_status=ga"
+                    + (pre ? "&release_status=ea" : ""), fx));
+            newest.put(key, known);
+        }
+        return new ArrayList<>(known);
     }
+
+    /** {@link #newestPerVendorAndMajor} answers this run already has. */
+    private final Map<String, List<Pkg>> newest = new java.util.concurrent.ConcurrentHashMap<>();
 
     /**
      * Every build of one major version from one vendor, newest first. Builds the answer files under
@@ -157,7 +169,7 @@ public final class FoojaySource {
         if (vendorSigns(pkg.vendor(), pkg.version())) {
             URI next = nextTo(download);
             if (next == null) {
-                throw new JkitException(base.getHost() + " lists the download of " + pkg.vendor() + " " + pkg.version()
+                throw new OffVendorHost(base.getHost() + " lists the download of " + pkg.vendor() + " " + pkg.version()
                         + " as " + Visible.of(download.toString()) + ", where jkit can't find its signature; refusing it",
                         base.equals(DEFAULT_BASE) ? "try again later, or pick another vendor"
                                 : "your foojay mirror (JKIT_SOURCES_FOOJAY_URL) must link each file by its path,"
@@ -850,14 +862,18 @@ public final class FoojaySource {
     }
 
     /**
-     * Whether a JDK version can be real: from Java 9 on, the second number (JEP 322's interim
-     * release) has always been 0 (21.0.5, 25.0.1). Mandrel's version carries its own release after
-     * a + and isn't affected; Gluon's GraalVM builds are numbered by their own releases (21.2,
-     * 22.1.0.1) and are taken as foojay lists them.
+     * A build foojay lists with a download off its vendor's own host (GraalVM CE's dev builds on
+     * graalvm-ce-dev-builds): jkit won't download it, so search shows it as not installable.
      */
+    public static final class OffVendorHost extends JkitException {
+        OffVendorHost(String message, String hint) {
+            super(message, hint);
+        }
+    }
+
+    /** {@link Version#plausibleJdk}. */
     public static boolean plausible(String distribution, Version version) {
-        return distribution.equals("gluon_graalvm") || version.part(0) < 9 || version.partCount() < 2
-                || version.part(1) == 0;
+        return version.plausibleJdk(distribution);
     }
 
     private static final Pattern FILE_VERSION = Pattern.compile("(?<![0-9.])([0-9]{1,3}(?:\\.[0-9]+){1,5})(?=[_+-])");
@@ -879,17 +895,32 @@ public final class FoojaySource {
             return null;
         }
         int feature = Version.parse(version).part(0);
-        List<String> others = new ArrayList<>();
-        others.add(distributionVersion);
+        // the file name first: it's the same in every entry foojay lists the file in, while the
+        // two fields swap from one entry to another (25.4.4.1 / 25.0.4.1.1 and back), so the
+        // install folder of one file doesn't depend on which query or platform listed it
+        String fromFile = fileVersion(distribution, fileName, feature);
+        if (fromFile != null) {
+            return fromFile;
+        }
+        if (distributionVersion != null && !distributionVersion.isEmpty() && Version.isSafeText(distributionVersion)
+                && Version.looksLikeVersion(distributionVersion)) {
+            Version v = Version.parse(distributionVersion);
+            if (v.part(0) == feature && plausible(distribution, v)) {
+                return distributionVersion;
+            }
+        }
+        return null;
+    }
+
+    /** The first version in {@code fileName} that can be a JDK release of {@code feature}; null when none. */
+    static String fileVersion(String distribution, String fileName, int feature) {
         Matcher m = FILE_VERSION.matcher(fileName);
         while (m.find()) {
-            others.add(m.group(1));
-        }
-        for (String other : others) {
-            if (other != null && !other.isEmpty() && Version.isSafeText(other) && Version.looksLikeVersion(other)) {
-                Version v = Version.parse(other);
+            String candidate = m.group(1);
+            if (Version.isSafeText(candidate)) {
+                Version v = Version.parse(candidate);
                 if (v.part(0) == feature && plausible(distribution, v)) {
-                    return other;
+                    return candidate;
                 }
             }
         }
@@ -967,13 +998,19 @@ public final class FoojaySource {
             // one file listed twice (foojay has both 25.0.4.1 and, with the fields swapped,
             // 25.4.4.1 for GraalVM CE 25i4): one version only, the one java_version gave as is,
             // or upgrade would "upgrade" to the same file
+            // Only where a version was recovered: a file name alone isn't a build's identity (Trava
+            // names every 11.0.x build the same, Oracle's openjdk-25_linux-x64_bin.tar.gz is 25+35
+            // and 25+36). Of the two, the version the file name itself has stays.
             String other = keyOfFile.get(pkg.fileName());
-            if (other != null && !other.equals(key)) {
-                if (recovered || !recoveredKeys.contains(other)) {
+            if (other != null && !other.equals(key) && (recovered || recoveredKeys.contains(other))) {
+                String named = fileVersion(distribution, pkg.fileName(), pkg.version().part(0));
+                boolean keepOther = named == null ? recovered : !named.equals(pkg.version().raw());
+                if (keepOther) {
                     continue;
                 }
                 byKey.remove(other);
                 respin.remove(other);
+                recoveredKeys.remove(other);
             }
             keyOfFile.put(pkg.fileName(), key);
             if (recovered) {

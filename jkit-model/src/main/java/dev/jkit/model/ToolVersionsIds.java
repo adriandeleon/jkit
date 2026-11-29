@@ -48,7 +48,7 @@ public final class ToolVersionsIds {
      */
     public static boolean knownVendor(String name) {
         String lower = name.toLowerCase(java.util.Locale.ROOT);
-        return KNOWN.contains(lower) || Set.of("semeru-certified", "eliya", "openlogic").contains(lower);
+        return KNOWN.contains(lower) || Set.of("semeru-certified", "eliya", "openlogic", "redhat").contains(lower);
     }
 
     /** The tool for a {@code .tool-versions} name, or {@code null} for ones jkit doesn't manage. */

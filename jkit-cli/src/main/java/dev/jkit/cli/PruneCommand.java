@@ -347,7 +347,8 @@ final class PruneCommand implements Callable<Integer> {
         }
         List<Superseded> result = new ArrayList<>();
         for (List<Installed> line : lines.values()) {
-            Installed newest = line.stream().max(Comparator.comparing(Installed::version)).orElseThrow();
+            // the store's order: newest first, and a build filed under a garbled version last
+            Installed newest = line.getFirst();
             for (Installed i : line) {
                 if (i != newest && !kept(ctx, i, here)) {
                     result.add(new Superseded(i, newest, size(i.home())));

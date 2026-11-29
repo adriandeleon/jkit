@@ -309,6 +309,18 @@ final class HookCommand implements Callable<Integer> {
         boolean switched = autoSwitch && turnOnAutoSwitch(ctx, report);
         String jkit = self == null ? "jkit" : ShellQuote.quote(shell, self);
         String reload = shell.equals("fish") ? jkit + " hook fish | source" : "eval \"$(" + jkit + " hook " + shell + ")\"";
+        boolean onPath;
+        try {
+            onPath = !DoctorShellChecks.which(ctx, "jkit").isEmpty();
+        } catch (IOException e) {
+            onPath = true; // can't tell: don't warn
+        }
+        if (!onPath) {
+            // the block starts with "if command -v jkit": with jkit not on PATH, new shells skip it
+            String where = self == null ? "the folder jkit is in" : Changes.tilde(Path.of(self).getParent().toString());
+            report.note("warning: jkit isn't on PATH, so new shells skip the hook (it runs only when they find"
+                    + " jkit); put " + where + " on PATH, or move jkit to a folder that is (~/.local/bin)");
+        }
         if (added) {
             report.note("new " + shell + " shells load it; for this one: " + reload);
         } else if (switched) {
@@ -368,8 +380,9 @@ final class HookCommand implements Callable<Integer> {
     private static void bashLoginNote(Path userHome, Changes report) throws Exception {
         String name = profileWithoutBashrc(userHome);
         if (name != null) {
-            report.note("login shells read ~/" + name + ", which doesn't load ~/.bashrc; add to it:  "
-                    + "[ -f ~/.bashrc ] && . ~/.bashrc");
+            boolean exists = Files.isRegularFile(userHome.resolve(name));
+            report.note("login shells (ssh, macOS Terminal) read ~/" + name + (exists ? ", which doesn't load"
+                    : ", which isn't there to load") + " ~/.bashrc; add to it:  [ -f ~/.bashrc ] && . ~/.bashrc");
         }
     }
 
@@ -383,13 +396,15 @@ final class HookCommand implements Callable<Integer> {
             Path profile = userHome.resolve(name);
             if (Files.isRegularFile(profile)) {
                 try {
-                    return Files.readString(profile, charsetOf(profile)).contains(".bashrc") ? null : name;
+                    // a commented-out ". ~/.bashrc" doesn't load it
+                    return uncommented(Files.readString(profile, charsetOf(profile))).contains(".bashrc") ? null : name;
                 } catch (IOException e) {
                     return null;
                 }
             }
         }
-        return null;
+        // none at all (macOS's default): a login shell reads only system files, not ~/.bashrc
+        return ".bash_profile";
     }
 
     /**

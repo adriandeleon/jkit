@@ -43,6 +43,11 @@ public final class Store {
         this.waiting = waiting;
     }
 
+    /** Whether {@code i}'s version can be a real one: see {@link Version#plausibleJdk}. */
+    public static boolean plausible(Installed i) {
+        return i.tool() != Tool.JDK || i.vendor() == null || i.version().plausibleJdk(i.vendor().foojayName());
+    }
+
     /** Installs usable as {@code tool}, newest first. GraalVM = GraalVM-based JDK installs. */
     public List<Installed> list(Tool tool) throws IOException {
         Path dir = home.tools(tool.storeTool());
@@ -72,7 +77,11 @@ public final class Store {
         }
         // newest first; a plain build before a JavaFX build of the same version
         // vendor last, so equal versions come in the same order on every machine (not directory order)
-        out.sort(Comparator.comparing(Installed::version).reversed().thenComparing(Installed::fx)
+        // A JDK filed under a version foojay garbled (graalvm-ce 25.4.4.1, as v0.6.0 installed it)
+        // comes last: it's older than every real build of its release, though its number says newer,
+        // so use, exec, prune, upgrade and the links in current/ all take a real build first
+        out.sort(Comparator.comparing((Installed i) -> !plausible(i))
+                .thenComparing(Installed::version, Comparator.reverseOrder()).thenComparing(Installed::fx)
                 .thenComparing(i -> i.vendor() == null ? "" : i.vendor().name()));
         return out;
     }

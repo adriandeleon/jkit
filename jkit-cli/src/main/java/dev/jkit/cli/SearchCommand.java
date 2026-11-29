@@ -273,7 +273,10 @@ final class SearchCommand implements Callable<Integer> {
     }
 
     private static String behindNote(Behind b) {
-        return b == null ? "" : "  " + BEHIND + " behind: newest " + b.newest().part(0) + " is " + b.newest();
+        // an OpenJDK build number stays (21.0.9+10); a vendor's own long one goes (JetBrains'
+        // 25.0.5.1+635102 is "25.0.5.1"): it tells nothing about another vendor's builds
+        return b == null ? "" : "  " + BEHIND + " behind: newest " + b.newest().part(0) + " is "
+                + b.newest().raw().replaceFirst("\\+[0-9]{4,}$", "");
     }
 
     private static void legendForBehind(Context ctx, boolean shown) {
@@ -356,6 +359,10 @@ final class SearchCommand implements Callable<Integer> {
                         FoojaySource.Availability a = exact ? foojay.availability(p)
                                 : foojay.availability(p, spec.version(), ctx.platform, fx, pre);
                         out.put(p, verdict(a));
+                        done.incrementAndGet();
+                    } catch (FoojaySource.OffVendorHost e) {
+                        // install refuses it: not "listed as available"
+                        out.put(p, Verdict.NO_DOWNLOAD);
                         done.incrementAndGet();
                     } catch (IOException | RuntimeException e) {
                         done.incrementAndGet();

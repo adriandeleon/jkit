@@ -62,8 +62,9 @@ final class DoctorShellChecks {
             }
         }
         String fix = installed != null && profile != null
-                ? "open a terminal that isn't a login shell (login shells read ~/" + profile + ", which doesn't load "
-                        + r.tilde(installed) + ": add to it [ -f ~/.bashrc ] && . ~/.bashrc), or for this one: " + reload
+                ? "add to ~/" + profile + ": [ -f ~/.bashrc ] && . ~/.bashrc (login shells, as ssh and macOS Terminal"
+                        + " open, read only that, not " + r.tilde(installed) + "), then open a new shell; for this one: "
+                        + reload
                 : installed != null ? "open a new shell (" + r.tilde(installed) + " loads it), or for this one: "
                 + reload : switch (name) {
             case "zsh" -> "jkit hook zsh --install, then open a new shell";

@@ -139,7 +139,8 @@ final class ProjectShell {
             throw new JkitException((found.get().files().size() == 1 ? "the project file here is "
                     : "the project files here are ") + where(found.get()) + ", which jkit reads but doesn't write",
                     "create a jkit.toml in this folder instead: " + retry + " --here"
-                            + (found.get().dir().equals(cwd) ? " (it then wins over " + files + ")" : ""));
+                            + (found.get().dir().equals(cwd) ? " (then only it is read here, not " + files
+                                    + ": jkit warns about any pin of theirs it doesn't repeat)" : ""));
         }
         return file;
     }

@@ -162,12 +162,18 @@ class HookInstallTest {
     void bashWarnsWhenTheLoginProfileSkipsBashrc() throws Exception {
         Files.writeString(user.resolve(".bash_profile"), "export PATH=$HOME/bin:$PATH\n");
         HookCommand.install(ctx(), "bash", user);
-        assertThat(output()).contains("login shells read ~/.bash_profile, which doesn't load ~/.bashrc");
+        assertThat(output()).contains("login shells (ssh, macOS Terminal) read ~/.bash_profile, which doesn't load ~/.bashrc");
 
         Files.writeString(user.resolve(".bash_profile"), "[ -f ~/.bashrc ] && . ~/.bashrc\n");
         Files.delete(user.resolve(".bashrc"));
         HookCommand.install(ctx(), "bash", user);
         assertThat(output()).doesNotContain("login shells");
+
+        // a commented-out line doesn't load it, and no profile at all (macOS) loads nothing
+        Files.writeString(user.resolve(".bash_profile"), "# . ~/.bashrc\n");
+        assertThat(HookCommand.profileWithoutBashrc(user)).isEqualTo(".bash_profile");
+        Files.delete(user.resolve(".bash_profile"));
+        assertThat(HookCommand.profileWithoutBashrc(user)).isEqualTo(".bash_profile");
     }
 
     @Test
