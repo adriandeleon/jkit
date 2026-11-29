@@ -55,9 +55,11 @@ final class CompletionCommand implements Callable<Integer> {
     }
 
     /**
-     * picocli runs compinit in zsh when compdef isn't there yet: a second compinit, a
-     * ~/.zcompdump, or compaudit's prompt when the hook line comes before the user's own
-     * compinit. jkit waits instead: at each prompt until compdef appears, then loads once.
+     * picocli runs compinit in zsh when compdef isn't there yet: a second compinit, or compaudit's
+     * prompt, when the hook line comes before the user's own compinit. jkit waits for the first
+     * prompt instead, once the whole .zshrc has run: compdef is there by then if the user runs
+     * compinit, and only if they don't (a plain .zshrc) does jkit run it, with -i so that insecure
+     * folders are skipped rather than asked about. Either way it loads once and stops waiting.
      */
     static final String ZSH_COMPINIT = """
               if ! type compdef > /dev/null; then
@@ -74,11 +76,11 @@ final class CompletionCommand implements Callable<Integer> {
               if type compdef > /dev/null 2>&1; then
                 __jkit_complete_now=1
               else
-                # jkit doesn't run compinit: completion loads at the first prompt after yours does
+                # at the first prompt, after the rest of .zshrc (and its compinit, if any)
                 __jkit_complete_wait() {
-                  type compdef > /dev/null 2>&1 || return 0
                   add-zsh-hook -d precmd __jkit_complete_wait
                   unfunction __jkit_complete_wait
+                  type compdef > /dev/null 2>&1 || { autoload -U +X compinit && compinit -i; }
                   __jkit_complete
                 }
                 autoload -Uz add-zsh-hook && add-zsh-hook precmd __jkit_complete_wait

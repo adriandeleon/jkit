@@ -119,7 +119,7 @@ final class PinCommand implements Callable<Integer> {
 
     static Map<String, Object> pinJson(PinnedTool pin) {
         return JsonOut.fields("version", pin.version(), "vendor", pin.vendor() == null ? null : pin.vendor().name(),
-                "fx", pin.fx());
+                "fx", pin.fx(), "exact", pin.exact());
     }
 
     /**

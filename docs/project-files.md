@@ -36,8 +36,9 @@ graalvm = { version = "25", vendor = "graalvm-ce" }
 - A vendor goes in `vendor`, not in the version: SDKMAN's `"21.0.5-amzn"` or `"21-zulu"` is skipped
   with a warning that gives the long form to write (`jdk = { version = "21.0.5", vendor =
   "corretto" }`), and on the command line `jdk@21-zulu` is refused with `jdk@21 zulu` as the hint.
-  Only a word that names a vendor counts: a build label such as `8u472-b08` or `21-LTS` is part
-  of the version. A CRaC build (`17.0.13-crac`) is skipped: jkit doesn't install those.
+  JavaFX written that way (`"21-zulu-fx"`) goes in `fx = true`, and a word jkit can't place
+  (`"21-foo"`) is skipped too; a build label such as `8u472-b08` or `21-LTS` is part of the
+  version. A CRaC build (`17.0.13-crac`) is skipped: jkit doesn't install those.
 - `vendor` (JDK and GraalVM only) uses the same names as the command line. Left out, jkit prefers
   your default vendor and otherwise takes the newest matching install from any vendor, so the file
   works on machines with different defaults.

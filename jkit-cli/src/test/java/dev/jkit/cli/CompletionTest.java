@@ -52,6 +52,8 @@ class CompletionTest {
     @Test
     void zshCompletionWaitsForTheUsersCompinit() {
         String script = CompletionCommand.script(new CommandLine(new Main()));
-        assertThat(script).doesNotContain("&& compinit").contains("add-zsh-hook precmd __jkit_complete_wait");
+        // not when the hook loads, only at the first prompt, and only if .zshrc didn't run it
+        assertThat(script).doesNotContain("&& compinit\n").contains("add-zsh-hook precmd __jkit_complete_wait")
+                .contains("type compdef > /dev/null 2>&1 || { autoload -U +X compinit && compinit -i; }");
     }
 }

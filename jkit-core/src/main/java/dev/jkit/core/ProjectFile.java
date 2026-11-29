@@ -522,12 +522,14 @@ public final class ProjectFile {
                     + " doesn't install, skipped");
             return null;
         }
-        String stray = version == null || !tool.hasVendors() ? null : Version.strayVendor(version);
+        Version.Stray stray = version == null || !tool.hasVendors() ? null : Version.stray(version);
         if (stray != null) {
-            String base = version.substring(0, version.indexOf('-'));
-            warnings.add(where + ": " + shown(key) + " = '" + shown(versionText) + "': '" + shown(version.substring(
-                    version.indexOf('-'))) + "' isn't part of a version; write " + shown(key) + " = { version = \""
-                    + shown(base) + "\", vendor = \"" + shown(stray) + "\" }, skipped");
+            String longForm = shown(key) + " = { version = \"" + shown(stray.base()) + "\""
+                    + (stray.vendor() == null ? "" : ", vendor = \"" + shown(stray.vendor()) + "\"")
+                    + (stray.fx() ? ", fx = true" : "") + " }";
+            warnings.add(where + ": " + shown(key) + " = '" + shown(versionText) + "': '" + shown(stray.words())
+                    + "' isn't part of a version; " + (stray.vendor() != null || stray.fx() ? "write " + longForm
+                    : "write the version alone, e.g. " + shown(key) + " = \"" + shown(stray.base()) + "\"") + ", skipped");
             return null;
         }
         Vendor vendor = null;

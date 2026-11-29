@@ -14,9 +14,10 @@ print `{"schemaVersion": 1, "help": "<usage text>"}` (or `"version"`).
 
 ## Versioning
 
-Every document starts with `"schemaVersion": 1`. New fields may appear at any time; a change that
-removes or renames a field, or changes a field's meaning, bumps `schemaVersion`. Readers should ignore
-fields they don't know.
+Every document starts with `"schemaVersion": 1`. New fields may appear at any time, and so may new
+values of a field that names one of several cases (`status`, `installedWith`, `source`, `kind`);
+a change that removes or renames a field, or changes a field's meaning, bumps `schemaVersion`.
+Readers should ignore fields they don't know and treat a case they don't know as "other".
 
 ## Errors
 
@@ -296,7 +297,9 @@ the same lines on stderr, under a `jkit: using â€¦` or `jkit: left the project â
   nothing older than 30 days, so writing to it can remove the oldest answers.
   Text mode folds these into one `cache` line. Also a project file `pin` or `unpin` wrote, with
   `value` null.
-- `kind: link`: a global link; `action` is `set` (`value` is its target) or `remove`.
+- `kind: link`: a global link, or one in `~/.jkit/current/`; `action` is `set` (`value` is its
+  target) or `remove`. The first time `current/` is made, the document has a `folder` `create` for
+  it and a note, not a `link` per release.
 - `kind: env`: a variable of the calling shell; `action` is `set` (with `value`) or `unset`. `PATH`
   is reported per entry, with `action` `add`, `remove` or `move` (an entry already there that now
   comes before or after another, which changes which program runs; `value` is the entry). An

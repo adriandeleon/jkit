@@ -263,7 +263,15 @@ public final class Main implements Runnable {
         boolean beforeCommand = first >= 0 && first < end
                 && all.subList(0, first).stream().allMatch(a -> a.startsWith("-"));
         if (!beforeCommand) {
-            return args;
+            // status --json --json: once, as jkit --json status --json is
+            List<String> out = new ArrayList<>();
+            for (int i = 0; i < end; i++) {
+                if (!all.get(i).equals(JsonOut.FLAG) || !out.contains(JsonOut.FLAG)) {
+                    out.add(all.get(i));
+                }
+            }
+            out.addAll(all.subList(end, all.size()));
+            return out.toArray(String[]::new);
         }
         // every --json before the command goes; one is added unless the command has its own
         int command = first;

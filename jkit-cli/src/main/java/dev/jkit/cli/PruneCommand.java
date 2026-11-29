@@ -55,6 +55,9 @@ final class PruneCommand implements Callable<Integer> {
     @Option(names = {"-n", "--dry-run"}, description = "Show what would be removed; remove nothing.")
     boolean dryRun;
 
+    @Option(names = "--links", description = "Only bring the links in ~/.jkit/current/ up to date; remove nothing.")
+    boolean linksOnly;
+
     @Mixin
     JsonOut.Flag json = new JsonOut.Flag();
 
@@ -76,6 +79,26 @@ final class PruneCommand implements Callable<Integer> {
             if (json.json) {
                 ctx.out.println(JsonOut.write(document(List.of(), List.of(), List.of(), List.of(), 0, List.of(),
                         new Changes(ctx))));
+            }
+            return 0;
+        }
+        if (linksOnly) {
+            Changes report = new Changes(ctx);
+            if (dryRun) {
+                List<String> lines = CurrentLinks.wouldChange(ctx);
+                lines.forEach(say::println);
+                if (lines.isEmpty()) {
+                    say.println("the links in " + Changes.tilde(ctx.home.root().resolve("current").toString()) + " are up to date");
+                }
+            } else {
+                CurrentLinks.refresh(ctx, report);
+                if (report.isEmpty()) {
+                    say.println("the links in " + Changes.tilde(ctx.home.root().resolve("current").toString()) + " are up to date");
+                }
+                report.print(say);
+            }
+            if (json.json) {
+                ctx.out.println(JsonOut.write(document(List.of(), List.of(), List.of(), List.of(), 0, List.of(), report)));
             }
             return 0;
         }
@@ -120,7 +143,9 @@ final class PruneCommand implements Callable<Integer> {
         }
         if (builds.isEmpty() && leftovers.isEmpty() && cache.isEmpty()) {
             say.println("nothing to prune");
-            if (!dryRun) {
+            if (dryRun) {
+                CurrentLinks.wouldChange(ctx).forEach(say::println);
+            } else {
                 CurrentLinks.refresh(ctx, report); // links gone out of date, as doctor reports them
                 report.print(say);
             }
@@ -140,6 +165,7 @@ final class PruneCommand implements Callable<Integer> {
                 ToolchainsCommand.wouldRefresh(ctx, report);
                 report.print(say);
             }
+            CurrentLinks.wouldChange(ctx).forEach(say::println);
             say.println("would free " + human(bytes) + "; run without --dry-run to remove");
         } else {
             Pruned pruned = prune(ctx, cwd, builds, cache, report, say);

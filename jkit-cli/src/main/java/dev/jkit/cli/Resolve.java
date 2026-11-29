@@ -208,9 +208,10 @@ final class Resolve {
     }
 
     /**
-     * For a release pin or spec ({@code 28}) that no release matches: the early-access build that
-     * would match it if early access counted, as a hint to pin or use that build by name; null
-     * when there is none. Without it, every hint would lead to another "not installed".
+     * For a release pin or spec ({@code 28}) that no installed release matches: the installed
+     * pre-release that would match it, as one more way out besides installing the release (which
+     * may not be out yet); null when there is none. It never replaces the install or sync advice:
+     * a project file shared with a team shouldn't move to an early-access build by default.
      */
     static String earlyAccessHint(Context ctx, Tool tool, String version, Vendor vendor) {
         if (version == null || Version.parse(version).isPreRelease()) {
@@ -219,7 +220,8 @@ final class Resolve {
         try {
             for (Installed i : ctx.store.findAll(tool, version, vendor)) {
                 if (i.version().isPreRelease()) {
-                    return "only an early-access build is installed (" + i.version().raw() + "); to pin it: jkit pin "
+                    String kind = tool.hasVendors() ? "early-access build" : "pre-release";
+                    return "or, to use the " + kind + " " + i.version().raw() + " that is installed: jkit pin "
                             + tool.id() + "@" + earlyAccessSpec(i.version()) + (vendor == null || i.vendor() == null ? ""
                                     : " " + i.vendor().name());
                 }

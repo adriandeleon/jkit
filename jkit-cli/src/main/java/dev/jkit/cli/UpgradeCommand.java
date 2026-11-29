@@ -196,14 +196,11 @@ final class UpgradeCommand implements Callable<Integer> {
             }
             Installer.Result result = InstallCommand.download(ctx, artifact, allowUnverified,
                     "jkit upgrade " + line.userTool() + " --allow-unverified");
-            if (!result.fresh()) {
-                // another jkit installed it while this one waited for the lock: it moves the links too
-                row.put("status", "up-to-date");
-                row.put("to", artifact.version().raw());
-                say.println(line + " is up to date (" + artifact.version() + ", upgraded by another jkit just now)");
-                return row;
-            }
-            row.put("status", "upgraded");
+            // not fresh: another jkit (an install, a sync) put the build there while this one waited
+            // for the lock. Then it's up to date, but the global link and toolchains may still name
+            // the old build, so they move all the same.
+            boolean byOther = !result.fresh();
+            row.put("status", byOther ? "up-to-date" : "upgraded");
             row.put("verified", result.verified());
             row.put("signedBy", result.signedBy());
             row.put("notes", result.notes());
@@ -230,7 +227,8 @@ final class UpgradeCommand implements Callable<Integer> {
             }
             CurrentLinks.refresh(ctx, changes);
             row.put("changes", changes.json());
-            say.println("upgraded " + line + ": " + newest.version() + " → " + artifact.version());
+            say.println(byOther ? line + " is up to date (" + artifact.version() + ", installed by another jkit just now)"
+                    : "upgraded " + line + ": " + newest.version() + " → " + artifact.version());
             changes.print(say);
         } catch (Exception e) {
             JkitException je = Errors.describe(e);

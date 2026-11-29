@@ -92,7 +92,8 @@ of downloading its own) or `~/.m2/toolchains.xml`
 jkit is new (first release November 2026) and before 1.0, and releases have come fast while it's
 young; each change is in the [CHANGELOG](CHANGELOG.md). What already stays stable:
 
-- Exit codes: `0` ok, `1` failure, `2` bad arguments, `3` not installed.
+- Exit codes: `0` ok, `1` failure, `2` bad arguments, `3` not installed (`jkit exec` passes the
+  command's own through, and `126`/`127` when it can't start or isn't found).
 - `--json` documents: fields are only added; a removed, renamed or changed field bumps
   `schemaVersion` ([json.md](docs/json.md#versioning)).
 - Project files: unknown keys and tools only warn, so a `jkit.toml` written for a newer jkit
@@ -140,7 +141,8 @@ and for the `.msi` a command that installs the newer `.msi`.
   `JAVA_HOME`, `MAVEN_HOME`, `GRADLE_HOME`, `SBT_HOME` and `GRAALVM_HOME`; point an IDE at
   `~/.jkit/global/jdk` and it follows `jkit use … --global`. `jkit use` without `--global`
   changes only the current shell, through the hook. `~/.jkit/current/` holds a link per release to
-  its newest build, which `install`, `upgrade`, `remove`, `prune` and `sync` keep current.
+  its newest build, which `install`, `upgrade`, `remove`, `prune`, `sync` and
+  `config set jdk.vendor` keep current (`jkit prune --links` does only that).
 - Downloads come over https only and are checked against their source's checksum (SHA-256 or
   stronger; SHA-1 only, as for old Maven, installs marked unverified; none is refused, except for
   Corretto, which publishes only a signature). Temurin,

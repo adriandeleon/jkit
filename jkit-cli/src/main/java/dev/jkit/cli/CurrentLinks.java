@@ -51,8 +51,9 @@ final class CurrentLinks {
             return;
         }
         Path root = ctx.home.root().resolve("current");
-        boolean first = !Files.exists(root, java.nio.file.LinkOption.NOFOLLOW_LINKS);
         try (Store.Lock _ = ctx.store.linkLock()) {
+            // under the lock: two first installs at once say it once
+            boolean first = !Files.exists(root, java.nio.file.LinkOption.NOFOLLOW_LINKS);
             int made = 0;
             for (Tool tool : TOOLS) {
                 made += refresh(ctx, tool, first ? null : report, config);
@@ -102,12 +103,21 @@ final class CurrentLinks {
         Map<String, Path> wanted = wanted(tool, ctx.store.list(tool), config.defaultVendor(tool));
         Path dir = ctx.home.current(tool);
         Map<String, Path> have = new LinkedHashMap<>();
+        java.util.Set<String> theirs = new java.util.HashSet<>(); // entries of the user's, by name
         if (Files.isDirectory(dir)) {
             try (Stream<Path> children = Files.list(dir)) {
                 for (Path child : children.toList()) {
+                    String name = child.getFileName().toString();
+                    if (name.startsWith(".")) {
+                        continue; // not a release (Windows keeps a .<name>.target beside each junction)
+                    }
+                    theirs.add(name); // until it turns out to be one of jkit's
                     Path target = ctx.os.readLink(child);
-                    if (target != null) {
-                        have.put(child.getFileName().toString(), target); // anything else there is the user's
+                    // jkit's links point into tools/: a link of the user's to /usr/lib/jvm stays theirs
+                    if (target != null && target.toAbsolutePath().normalize()
+                            .startsWith(ctx.home.toolsRoot().toAbsolutePath().normalize())) {
+                        have.put(name, target);
+                        theirs.remove(name);
                     }
                 }
             }
@@ -115,12 +125,28 @@ final class CurrentLinks {
         Map<String, Path> point = new LinkedHashMap<>();
         for (Map.Entry<String, Path> e : wanted.entrySet()) {
             Path target = have.get(e.getKey());
-            if (target == null || !Fs.same(target, e.getValue())) {
+            if (!theirs.contains(e.getKey()) && (target == null || !Fs.same(target, e.getValue()))) {
                 point.put(e.getKey(), e.getValue());
             }
         }
         List<String> remove = new ArrayList<>(have.keySet().stream().filter(n -> !wanted.containsKey(n)).toList());
         return new Plan(point, remove);
+    }
+
+    /** {@code jkit prune --dry-run}'s lines for the links that would change. */
+    static List<String> wouldChange(Context ctx) throws IOException {
+        List<String> out = new ArrayList<>();
+        if (!Files.isDirectory(ctx.home.root())) {
+            return out;
+        }
+        for (Tool tool : TOOLS) {
+            Plan plan = plan(ctx, tool, ctx.config);
+            Path dir = ctx.home.current(tool);
+            plan.point().forEach((name, target) -> out.add("would point " + Changes.tilde(dir.resolve(name).toString())
+                    + " → " + Changes.tilde(target.toString())));
+            plan.remove().forEach(name -> out.add("would remove the link " + Changes.tilde(dir.resolve(name).toString())));
+        }
+        return out;
     }
 
     /**

@@ -17,7 +17,7 @@ final class Terminal {
         try {
             if (Files.isSymbolicLink(fd)) {
                 String target = Files.readSymbolicLink(fd).toString();
-                return target.startsWith("/dev/pts/") || target.startsWith("/dev/tty");
+                return target.startsWith("/dev/pts/") || target.startsWith("/dev/tty") || target.equals("/dev/console");
             }
         } catch (Exception | Error e) {
             // can't be told this way

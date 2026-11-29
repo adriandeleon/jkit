@@ -195,9 +195,9 @@ final class DoctorInstallChecks {
         List<String> stale = CurrentLinks.outOfDate(r.ctx);
         if (!stale.isEmpty()) {
             r.warn(stale.size() + (stale.size() == 1 ? " link" : " links") + " in " + r.tilde(r.ctx.home.root()
-                    .resolve("current")) + (stale.size() == 1 ? " doesn't point at its" : " don't point at their") + " release's newest build: "
-                    + String.join(", ", stale.subList(0, Math.min(5, stale.size()))) + (stale.size() > 5 ? ", …" : ""),
-                    "jkit prune");
+                    .resolve("current")) + (stale.size() == 1 ? " isn't" : " aren't") + " up to date (a build folder"
+                    + " gone, or another default vendor): " + String.join(", ", stale.subList(0, Math.min(5, stale.size())))
+                    + (stale.size() > 5 ? ", …" : ""), "jkit prune --links");
         }
     }
 

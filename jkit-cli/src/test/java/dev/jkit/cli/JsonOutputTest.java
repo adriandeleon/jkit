@@ -127,6 +127,7 @@ class JsonOutputTest {
         // typed twice, or before and after the command: once
         assertThat(Main.jsonAfterCommand(new String[] {"--json", "--json", "list"})).containsExactly("list", "--json");
         assertThat(Main.jsonAfterCommand(new String[] {"--json", "list", "--json"})).containsExactly("list", "--json");
+        assertThat(Main.jsonAfterCommand(new String[] {"status", "--json", "--json"})).containsExactly("status", "--json");
         // after the command, or only after --, it stays where it is
         assertThat(Main.jsonAfterCommand(new String[] {"status", "--json"})).containsExactly("status", "--json");
         assertThat(Main.jsonAfterCommand(new String[] {"exec", "--", "tool", "--json"}))

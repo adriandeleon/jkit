@@ -166,7 +166,7 @@ final class SyncCommand implements Callable<Integer> {
                 throw e;
             }
             List<String> hints = new ArrayList<>(e.hints());
-            hints.add(0, early);
+            hints.add(early); // after what the error says to do: the release may just not be out yet
             throw new JkitException(e.exitCode(), e.getMessage(), hints.toArray(String[]::new));
         }
         if (dryRun) {

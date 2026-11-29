@@ -58,13 +58,16 @@ public record ToolSpec(Tool tool, String version) {
             throw new JkitException("'" + text.trim() + "' asks for a CRaC build, which jkit doesn't install",
                     "jkit search jdk lists the builds there are");
         }
-        String vendor = tool.hasVendors() ? Version.strayVendor(version) : null;
-        if (vendor != null) {
-            // jdk@21-zulu, jdk@21.0.5-amzn: SDKMAN's way, where the vendor would be dropped unseen
-            String base = typed.substring(0, typed.indexOf('-'));
-            throw new JkitException("'" + text.trim() + "': '" + typed.substring(typed.indexOf('-'))
-                    + "' isn't part of a version", "the vendor goes after it, with a space: " + tool.id() + "@" + base
-                    + " " + vendor);
+        Version.Stray stray = tool.hasVendors() ? Version.stray(typed) : null;
+        if (stray != null) {
+            // jdk@21-zulu, jdk@21.0.5-amzn, jdk@21-zulu-fx: SDKMAN's way, where the vendor and
+            // JavaFX would be dropped unseen
+            String how = tool.id() + "@" + stray.base() + (stray.vendor() == null ? "" : " " + stray.vendor())
+                    + (stray.fx() ? " --fx" : "");
+            throw new JkitException("'" + text.trim() + "': '" + stray.words() + "' isn't part of a version",
+                    stray.fx() ? (stray.vendor() != null ? "the vendor and --fx go after it: " : "--fx goes after it: ") + how
+                            : stray.vendor() != null ? "the vendor goes after it, with a space: " + how
+                            : "e.g. " + how + ", or " + how + " zulu (the vendor goes after it, with a space)");
         }
         return new ToolSpec(tool, version);
     }
