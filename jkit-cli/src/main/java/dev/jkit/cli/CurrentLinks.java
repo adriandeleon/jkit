@@ -38,7 +38,28 @@ final class CurrentLinks {
 
     /** Brings every tool's links up to date, adding each one changed to {@code report}. */
     static void refresh(Context ctx, Changes report) {
-        refresh(ctx, report, ctx.config);
+        refresh(ctx, report, fileConfig(ctx));
+    }
+
+    /**
+     * The default vendors config.toml names, without JKIT_JDK_VENDOR: the links are the machine's,
+     * which an IDE or Gradle reads, so one shell's variable mustn't move them for everyone.
+     */
+    static Config fileConfig(Context ctx) {
+        try {
+            return Config.load(ctx.home, Map.of());
+        } catch (RuntimeException e) {
+            return ctx.config; // an unreadable file: what this run uses, as doctor says
+        }
+    }
+
+    /** The names jkit gives its links: 21, 21-zulu, 21-zulu-fx; 3.9 for Maven and Gradle; 1 for sbt. */
+    static boolean jkitsName(Tool tool, String name) {
+        return switch (tool) {
+            case MAVEN, GRADLE -> name.matches("\\d+\\.\\d+");
+            case SBT -> name.matches("\\d+");
+            default -> name.matches("\\d+(-[a-z0-9][a-z0-9._-]*)?");
+        };
     }
 
     /**
@@ -113,9 +134,9 @@ final class CurrentLinks {
                     }
                     theirs.add(name); // until it turns out to be one of jkit's
                     Path target = ctx.os.readLink(child);
-                    // jkit's links point into tools/: a link of the user's to /usr/lib/jvm stays theirs
-                    if (target != null && target.toAbsolutePath().normalize()
-                            .startsWith(ctx.home.toolsRoot().toAbsolutePath().normalize())) {
+                    // jkit's: a name it gives (not the user's own "stable"), pointing into tools/
+                    // (not at /usr/lib/jvm)
+                    if (target != null && jkitsName(tool, name) && underTools(ctx, target)) {
                         have.put(name, target);
                         theirs.remove(name);
                     }
@@ -133,18 +154,47 @@ final class CurrentLinks {
         return new Plan(point, remove);
     }
 
-    /** {@code jkit prune --dry-run}'s lines for the links that would change. */
-    static List<String> wouldChange(Context ctx) throws IOException {
-        List<String> out = new ArrayList<>();
+    /**
+     * Whether {@code target} is in tools/, as written or with links resolved: on Windows readLink
+     * gives the real path, which differs from the home's spelling when %USERPROFILE%\\.jkit is a
+     * junction, on a subst drive or under an 8.3 name.
+     */
+    private static boolean underTools(Context ctx, Path target) {
+        Path tools = ctx.home.toolsRoot().toAbsolutePath().normalize();
+        Path t = target.toAbsolutePath().normalize();
+        if (t.startsWith(tools)) {
+            return true;
+        }
+        try {
+            return t.startsWith(tools.toRealPath()) || Files.exists(t) && t.toRealPath().startsWith(tools.toRealPath());
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    /** A link that would be pointed at {@code target}, or removed (null). */
+    record LinkChange(Path link, Path target) {
+        String line() {
+            return target == null ? "would remove the link " + Changes.tilde(link.toString())
+                    : "would point " + Changes.tilde(link.toString()) + " → " + Changes.tilde(target.toString());
+        }
+
+        Map<String, Object> json() {
+            return JsonOut.fields("link", link.toString(), "target", target == null ? null : target.toString());
+        }
+    }
+
+    /** What {@code jkit prune --dry-run} (and {@code --links}) would change in current/. */
+    static List<LinkChange> wouldChange(Context ctx) throws IOException {
+        List<LinkChange> out = new ArrayList<>();
         if (!Files.isDirectory(ctx.home.root())) {
             return out;
         }
         for (Tool tool : TOOLS) {
-            Plan plan = plan(ctx, tool, ctx.config);
+            Plan plan = plan(ctx, tool, fileConfig(ctx));
             Path dir = ctx.home.current(tool);
-            plan.point().forEach((name, target) -> out.add("would point " + Changes.tilde(dir.resolve(name).toString())
-                    + " → " + Changes.tilde(target.toString())));
-            plan.remove().forEach(name -> out.add("would remove the link " + Changes.tilde(dir.resolve(name).toString())));
+            plan.point().forEach((name, target) -> out.add(new LinkChange(dir.resolve(name), target)));
+            plan.remove().forEach(name -> out.add(new LinkChange(dir.resolve(name), null)));
         }
         return out;
     }
@@ -159,7 +209,7 @@ final class CurrentLinks {
             return out;
         }
         for (Tool tool : TOOLS) {
-            Plan plan = plan(ctx, tool, ctx.config);
+            Plan plan = plan(ctx, tool, fileConfig(ctx));
             plan.point().keySet().forEach(n -> out.add(tool.storeDir() + "/" + n));
             plan.remove().forEach(n -> out.add(tool.storeDir() + "/" + n));
         }

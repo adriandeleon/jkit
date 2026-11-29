@@ -184,7 +184,7 @@ final class Resolve {
             if (early.version().isPreRelease() && (early.fx() == fx || !fx)) {
                 // a release was asked for: an early-access build counts only when named
                 hints.add("an early-access build is installed: jkit " + command + " " + spec.tool().id() + "@"
-                        + early.version().raw() + (early.vendor() == null ? "" : " " + early.vendor().name())
+                        + earlyAccessSpec(early.version()) + (early.vendor() == null ? "" : " " + early.vendor().name())
                         + (command.equals("exec") ? " -- <command>" : ""));
                 break;
             }

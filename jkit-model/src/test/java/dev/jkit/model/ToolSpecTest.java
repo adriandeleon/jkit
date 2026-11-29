@@ -100,6 +100,13 @@ class ToolSpecTest {
                 .satisfies(e -> assertThat(((JkitException) e).hints())
                         .containsExactly("the vendor and --fx go after it: jdk@21.0.5 liberica --fx"));
         assertThatThrownBy(() -> ToolSpec.parse("jdk@21-foo")).hasMessageContaining("'-foo' isn't part of a version");
+        // a pre-release tag doesn't let a vendor or fx through, and stays in the hint
+        assertThatThrownBy(() -> ToolSpec.parse("jdk@26-ea-zulu"))
+                .satisfies(e -> assertThat(((JkitException) e).hints())
+                        .containsExactly("the vendor goes after it, with a space: jdk@26-ea zulu"));
+        assertThatThrownBy(() -> ToolSpec.parse("jdk@21.fx-ea"))
+                .satisfies(e -> assertThat(((JkitException) e).hints()).containsExactly("--fx goes after it: jdk@21-ea --fx"));
+        assertThatThrownBy(() -> ToolSpec.parse("jdk@21-ea-javafx")).hasMessageContaining("isn't part of a version");
         // build labels that name no vendor stay part of the version: java -version's 1.8.0_472-b08
         assertThat(ToolSpec.parse("jdk@8u472-b08").version()).isEqualTo("8u472-b08");
         assertThat(ToolSpec.parse("jdk@1.8.0_472-b08").version()).isEqualTo("8.0_472-b08");

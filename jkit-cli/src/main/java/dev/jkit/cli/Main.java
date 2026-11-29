@@ -25,6 +25,13 @@ import picocli.CommandLine.Command;
         scope = CommandLine.ScopeType.INHERIT, // --help and --version on every subcommand too
         versionProvider = VersionProvider.class,
         description = "Installs and switches JDKs, Maven, Gradle and sbt.",
+        footer = {"",
+                "Start here:",
+                "  jkit hook --install      once: lets jkit use change your shell",
+                "  jkit install jdk@21      then, in a new shell; the first JDK is the default",
+                "  jkit status              what's active here, and why",
+                "",
+                "jkit <command> --help for each command; docs: https://jkit-project.dev"},
         subcommands = {
             SearchCommand.class,
             InstallCommand.class,
@@ -304,7 +311,12 @@ public final class Main implements Runnable {
         // an option this command doesn't have, even when picocli reports something else first
         // (jkit install --foo: "Missing required parameter", which would hide it)
         String unknown = exec ? null : unknownOption(cmd, args);
-        if (unknown != null) {
+        boolean json = ex instanceof CommandLine.UnmatchedArgumentException u && u.getUnmatched().contains(JsonOut.FLAG)
+                || JsonOut.FLAG.equals(unknown);
+        if (json && cmd.getCommandSpec().findOption(JsonOut.FLAG) == null) {
+            // jkit --json exec -- true: exec's output is the command's own
+            message = name + " has no --json" + (exec ? ": what it prints is the command's own" : "");
+        } else if (unknown != null) {
             message = "unknown option: '" + unknown + "'";
             if (unknown.startsWith("--vendor") && cmd.getCommandSpec().positionalParameters().stream()
                     .anyMatch(p -> p.paramLabel().equals("<vendor>"))) {

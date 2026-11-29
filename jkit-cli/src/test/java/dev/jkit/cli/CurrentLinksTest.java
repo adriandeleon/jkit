@@ -55,14 +55,21 @@ class CurrentLinksTest {
         Path system = java.nio.file.Files.createSymbolicLink(dir.resolve("system"), tmp);  // the user's
         Path named = java.nio.file.Files.createSymbolicLink(dir.resolve("21"), tmp);       // the user's, a release's name
         Path sidecar = java.nio.file.Files.writeString(dir.resolve(".21-temurin.target"), "x"); // Windows' junction note
+        Path zulu = TestInstalls.install(home, "jdk", "17.0.13+11-zulu", "version=17.0.13+11\nvendor=zulu\n");
+        Path temurin17 = TestInstalls.install(home, "jdk", "17.0.12+7-temurin", "version=17.0.12+7\nvendor=temurin\n");
+        // the user's own link into tools/, under a name jkit doesn't give
+        Path stable = java.nio.file.Files.createSymbolicLink(dir.resolve("stable"), zulu);
+        // one shell's JKIT_JDK_VENDOR doesn't move the machine's links: config.toml (here: none) decides
         Context ctx = Context.forEnv(java.util.Map.of("JKIT_HOME", home.toString(), "HOME", tmp.toString(),
-                "JKIT_JDK_VENDOR", "temurin"));
+                "JKIT_JDK_VENDOR", "zulu"));
         Changes report = new Changes(ctx);
         CurrentLinks.refresh(ctx, report);
         assertThat(java.nio.file.Files.readSymbolicLink(system)).isEqualTo(tmp);
         assertThat(java.nio.file.Files.readSymbolicLink(named)).isEqualTo(tmp);
         assertThat(sidecar).exists();
         assertThat(java.nio.file.Files.isSymbolicLink(dir.resolve("21-temurin"))).isTrue();
+        assertThat(java.nio.file.Files.readSymbolicLink(stable)).isEqualTo(zulu);
+        assertThat(dir.resolve("17").toRealPath()).isEqualTo(temurin17.toRealPath()); // temurin, the file's default
         assertThat(CurrentLinks.outOfDate(ctx)).isEmpty();
     }
 }

@@ -197,7 +197,9 @@ final class EnvCommand implements Callable<Integer> {
             wants.forEach((file, pins) -> parts.add(file + " wants " + String.join(", ", pins)));
             List<String> hints = new ArrayList<>();
             for (ToolState s : missing) {
-                hints.add("install it: " + StatusCommand.installCommand(s.pin()));
+                // a major with no release yet (28 while only 28-ea is out): an install would fail
+                String unreleased = Resolve.unreleased(ctx, s.pin().spec());
+                hints.add(unreleased != null ? unreleased : "install it: " + StatusCommand.installCommand(s.pin()));
                 String early = Resolve.earlyAccessHint(ctx, s.pin().tool(), s.pin().match(), s.pin().vendor());
                 if (early != null) {
                     hints.add(early);
