@@ -249,6 +249,94 @@ class HttpTest {
         }
     }
 
+    /**
+     * Serves {@code body} with ETag "v1", breaking the first connection halfway. A Range request
+     * gets the rest (206) while its If-Range still names the body; {@code changed} replaces the
+     * body after the first request, so the resume gets all of the new one (200) instead.
+     */
+    private static HttpServer breakingServer(byte[] body, byte[] changed, List<String> ranges) throws IOException {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        AtomicInteger calls = new AtomicInteger();
+        server.createContext("/", exchange -> {
+            int call = calls.incrementAndGet();
+            String range = exchange.getRequestHeaders().getFirst("Range");
+            ranges.add(range + " " + exchange.getRequestHeaders().getFirst("If-Range"));
+            byte[] now = call > 1 && changed != null ? changed : body;
+            exchange.getResponseHeaders().set("ETag", call > 1 && changed != null ? "\"v2\"" : "\"v1\"");
+            try (OutputStream out = exchange.getResponseBody()) {
+                if (call == 1) {
+                    exchange.sendResponseHeaders(200, now.length);
+                    out.write(now, 0, now.length / 2);
+                    out.flush();
+                    throw new IOException("broken on purpose"); // the connection ends short of its length
+                }
+                if (range != null && "\"v1\"".equals(exchange.getRequestHeaders().getFirst("If-Range"))
+                        && changed == null) {
+                    int from = Integer.parseInt(range.substring("bytes=".length(), range.length() - 1));
+                    exchange.getResponseHeaders().set("Content-Range",
+                            "bytes " + from + "-" + (now.length - 1) + "/" + now.length);
+                    exchange.sendResponseHeaders(206, now.length - from);
+                    out.write(now, from, now.length - from);
+                } else {
+                    exchange.sendResponseHeaders(200, now.length);
+                    out.write(now);
+                }
+            }
+        });
+        server.start();
+        return server;
+    }
+
+    private static byte[] pattern(int size, int seed) {
+        byte[] body = new byte[size];
+        for (int i = 0; i < size; i++) {
+            body[i] = (byte) ((i + seed) % 251);
+        }
+        return body;
+    }
+
+    @Test
+    void aBrokenDownloadGoesOnFromWhereItStopped() throws Exception {
+        byte[] body = pattern(1 << 20, 0);
+        List<String> ranges = new ArrayList<>();
+        HttpServer server = breakingServer(body, null, ranges);
+        try (JdkHttp http = new JdkHttp(Map.of(), "jkit/test", Duration.ofSeconds(5), 3)) {
+            Path target = tmp.resolve("resumed");
+            http.download(URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/jdk.tar.gz"), target,
+                    Http.Progress.NONE);
+            assertThat(Files.readAllBytes(target)).isEqualTo(body);
+            assertThat(ranges).hasSize(2);
+            assertThat(ranges.get(1)).matches("bytes=\\d+- \"v1\"").isNotEqualTo("bytes=0- \"v1\"");
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void aFileThatChangedMeanwhileIsDownloadedAgainWhole() throws Exception {
+        byte[] body = pattern(1 << 20, 0);
+        byte[] changed = pattern(1 << 20, 7);
+        List<String> ranges = new ArrayList<>();
+        HttpServer server = breakingServer(body, changed, ranges);
+        try (JdkHttp http = new JdkHttp(Map.of(), "jkit/test", Duration.ofSeconds(5), 3)) {
+            Path target = tmp.resolve("changed");
+            http.download(URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/jdk.tar.gz"), target,
+                    Http.Progress.NONE);
+            assertThat(Files.readAllBytes(target)).isEqualTo(changed); // nothing of the old file is kept
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void theMinimumSpeedMustBeANumber() {
+        try (JdkHttp http = new JdkHttp(Map.of("JKIT_NETWORK_MIN_SPEED", "slow"))) {
+            assertThatThrownBy(() -> http.download(URI.create("https://example.invalid/x"), tmp.resolve("x"),
+                    Http.Progress.NONE)).isInstanceOf(JkitException.class).hasMessageContaining("JKIT_NETWORK_MIN_SPEED");
+        }
+        new JdkHttp(Map.of("JKIT_NETWORK_MIN_SPEED", "0")).close(); // 0: no minimum
+    }
+
     @Test
     void stalledBodyTimesOut() throws Exception {
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);

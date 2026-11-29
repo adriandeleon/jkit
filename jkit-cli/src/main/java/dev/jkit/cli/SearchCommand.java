@@ -13,6 +13,7 @@ import dev.jkit.sources.FoojaySource.Behind;
 import dev.jkit.sources.FoojaySource.Major;
 import dev.jkit.sources.FoojaySource.Pkg;
 import java.io.IOException;
+import java.io.PrintStream;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -30,6 +31,8 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import picocli.CommandLine;
@@ -333,8 +336,12 @@ final class SearchCommand implements Callable<Integer> {
             return out;
         }
         AtomicInteger failed = new AtomicInteger();
+        AtomicInteger done = new AtomicInteger();
         AtomicReference<String> why = new AtomicReference<>();
         boolean offline = ctx.http().offline();
+        // The first search looks up every build at foojay (cached for 24 h afterwards): on a
+        // terminal, a count that updates in place once it takes more than a moment.
+        LookupProgress progress = offline ? null : LookupProgress.start(ctx.err, pkgs.size(), done);
         ExecutorService pool = Executors.newFixedThreadPool(
                 Math.min(LOOKUP_THREADS, pkgs.size()), r -> {
                     Thread t = new Thread(r, "jkit-search-lookup");
@@ -349,7 +356,9 @@ final class SearchCommand implements Callable<Integer> {
                         FoojaySource.Availability a = exact ? foojay.availability(p)
                                 : foojay.availability(p, spec.version(), ctx.platform, fx, pre);
                         out.put(p, verdict(a));
+                        done.incrementAndGet();
                     } catch (IOException | RuntimeException e) {
+                        done.incrementAndGet();
                         // offline and not cached, or the lookup failed: the build is listed as before
                         if (!offline) {
                             failed.incrementAndGet();
@@ -370,6 +379,9 @@ final class SearchCommand implements Callable<Integer> {
             }
         } finally {
             pool.shutdownNow();
+            if (progress != null) {
+                progress.stop();
+            }
         }
         if (failed.get() > 0) {
             ctx.err.println("warning: couldn't check " + failed.get() + " of " + pkgs.size()
@@ -377,6 +389,56 @@ final class SearchCommand implements Callable<Integer> {
                     + "); they're listed as available");
         }
         return out;
+    }
+
+    /** "looking up builds at foojay: 37 / 211" on a terminal, updated in place, then erased. */
+    static final class LookupProgress {
+        /** Lookups that end within this (all cached) print nothing. */
+        static final long QUIET_MILLIS = 700;
+
+        private final ScheduledExecutorService timer;
+        private final PrintStream err;
+        private boolean shown;
+        private boolean stopped;
+
+        private LookupProgress(PrintStream err, ScheduledExecutorService timer) {
+            this.err = err;
+            this.timer = timer;
+        }
+
+        /** Null when stderr isn't a terminal: a log doesn't need a counter. */
+        static LookupProgress start(PrintStream err, int total, AtomicInteger done) {
+            if (System.console() == null || total < 2) {
+                return null;
+            }
+            ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor(r -> {
+                Thread t = new Thread(r, "jkit-search-progress");
+                t.setDaemon(true);
+                return t;
+            });
+            LookupProgress progress = new LookupProgress(err, timer);
+            timer.scheduleWithFixedDelay(() -> progress.show(done.get(), total), QUIET_MILLIS, 250,
+                    TimeUnit.MILLISECONDS);
+            return progress;
+        }
+
+        private synchronized void show(int done, int total) {
+            if (stopped) {
+                return; // a tick that was waiting while stop() erased the line
+            }
+            err.print("\r  looking up builds at foojay: " + done + " / " + total);
+            err.flush();
+            shown = true;
+        }
+
+        synchronized void stop() {
+            stopped = true;
+            timer.shutdownNow();
+            if (shown) {
+                err.print("\r" + " ".repeat(60) + "\r");
+                err.flush();
+            }
+        }
     }
 
     Verdict verdict(FoojaySource.Availability a) {

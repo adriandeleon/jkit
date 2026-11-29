@@ -19,6 +19,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Without a flag, `jkit toolchains` only shows whether each file is current; `--dry-run` shows
   what would change, `--remove` takes jkit's entries out again, and `jkit doctor` warns about a
   file that lists JDKs that are gone.
+- **`jkit install --dry-run`** (`-n`) shows which build would be installed, from which host, and
+  what would check it (the publisher's signature, the checksum and its algorithm), or that it
+  would be refused for having nothing to check; nothing is downloaded. `--json` reports it as
+  `would-install` or `would-refuse`, as `jkit sync --dry-run` does.
+- **A broken download goes on from where it stopped.** When a connection breaks, the next try
+  asks for the rest of the file (an HTTP Range request) instead of all of it again, as long as
+  the server named the file's version (ETag or Last-Modified) and still serves that version; the
+  checksum and signature are checked on the whole file as before.
+- **`JKIT_NETWORK_MIN_SPEED`** sets the slowest average speed, in KB/s, a download may keep up
+  (32 by default; `0`: none), for slow or metered links that could never install a JDK before.
+- **`jkit search` shows a count while it looks builds up** (`looking up builds at foojay: 37 /
+  211`) on a terminal, the first time, when each build is looked up at foojay; afterwards the
+  answers are cached for 24 hours and it prints nothing.
+- **`jkit --json <command>`** works like `jkit <command> --json`.
+
+### Fixed
+
+- **`jkit exec` passes `@argfiles` to the command as they are.** `jkit exec -- java @opts.txt
+  -version` put the file's lines in its place (picocli expands `@file` arguments by default),
+  and then took the command for a tool: `error: command not found: -Xmx1g`. jkit no longer
+  expands `@file` anywhere, so `java` and `javac` read the file themselves.
+- **A project file hidden by a folder others can write to is reported.** In a folder that
+  another user owns or every user can write to (a `build/` a container made), jkit doesn't look
+  further up for project files. `jkit status`, `sync` and `doctor` now say which project file
+  above was ignored and why, instead of saying nothing.
+- Clearer messages: `jkit status` without the hook says how to load it, then how to run one
+  command with the project's versions; a build installed on its checksum alone names the
+  checksum (`only its sha1 checksum was checked`, which catches a broken download, not a
+  tampered one); a signature by a key jkit doesn't know suggests `jkit self-update` or an earlier
+  version; and `jkit --help` no longer cuts `upgrade`'s description off at a colon.
 
 ## [0.6.0] - 2026-11-27
 

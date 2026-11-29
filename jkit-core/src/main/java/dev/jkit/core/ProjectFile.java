@@ -133,13 +133,28 @@ public final class ProjectFile {
             }
             if (why != null) {
                 // like git's safe.directory: someone else's folder can't steer this shell
-                return new Search(List.of(), bad == null ? null : "ignoring " + bad + ": " + why);
+                return new Search(List.of(), bad != null ? "ignoring " + bad + ": " + why : aboveUntrusted(dir, why));
             }
             if (!found.isEmpty() || (belowHome && dir.equals(home))) {
                 return new Search(found, found.isEmpty() ? unreadable : null);
             }
         }
         return new Search(List.of(), unreadable);
+    }
+
+    /**
+     * The search stops at a folder someone else owns or everyone can write to, even one without
+     * project files (a build/ folder a container made): a project file above it is then ignored,
+     * and this says which and why. Null when there is none above (the usual /tmp).
+     */
+    private static String aboveUntrusted(Path dir, String why) {
+        for (Path up = dir.getParent(); up != null; up = up.getParent()) {
+            List<Path> found = filesIn(up);
+            if (!found.isEmpty()) {
+                return "ignoring " + found.getFirst() + ": jkit doesn't look above " + dir + ", because " + why;
+            }
+        }
+        return null;
     }
 
     /** Why {@code file} must not apply, or null: its folder or the file itself isn't safe. */

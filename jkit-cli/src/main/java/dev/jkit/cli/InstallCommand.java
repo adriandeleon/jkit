@@ -34,7 +34,8 @@ import picocli.CommandLine.Parameters;
         "  jkit install jdk@21              newest 21 from the default vendor (temurin)",
         "  jkit install jdk@lts zulu        newest long-term-support release from Zulu",
         "  jkit install maven               newest Maven",
-        "  jkit install gradle@8.14"})
+        "  jkit install gradle@8.14",
+        "  jkit install jdk@21 --dry-run    which build, from where, checked how"})
 final class InstallCommand implements Callable<Integer> {
 
     @Parameters(index = "0", paramLabel = "<tool>[@version]", converter = ToolSpecConverter.class,
@@ -55,6 +56,9 @@ final class InstallCommand implements Callable<Integer> {
     @Option(names = "--no-default",
             description = "Don't make it the default, even when it's the first of its tool.")
     boolean noDefault;
+
+    @Option(names = {"-n", "--dry-run"}, description = "Show which build would be installed and how; download nothing.")
+    boolean dryRun;
 
     @Option(names = "--allow-unverified",
             description = "Install even when the download has no published checksum, or its publisher's signature can't be checked.")
@@ -151,9 +155,12 @@ final class InstallCommand implements Callable<Integer> {
             boolean graal = i.vendor() != null && i.vendor().isGraalVmBased();
             return spec.tool() == Tool.GRAALVM ? graal : installingGraal || !graal;
         });
-        Installer.Result result = download(ctx, artifact, allowUnverified, "jkit install " + spec
-                + (vendorText == null ? "" : " " + vendorText) + (fx ? " --fx" : "") + (pre ? " --pre" : "")
-                + " --allow-unverified");
+        String retry = "jkit install " + spec + (vendorText == null ? "" : " " + vendorText) + (fx ? " --fx" : "")
+                + (pre ? " --pre" : "") + " --allow-unverified";
+        if (dryRun) {
+            return dryRun(ctx, artifact, first && !noDefault, retry, say);
+        }
+        Installer.Result result = download(ctx, artifact, allowUnverified, retry);
         Changes changes = installed(ctx, result);
         Path globalLink = ctx.home.global(spec.tool());
         boolean madeDefault = false;
@@ -191,6 +198,62 @@ final class InstallCommand implements Callable<Integer> {
                     + (fx ? " --fx" : "") + " --global");
         }
         return 0;
+    }
+
+    /**
+     * What the install would do: the build, where it comes from and what would be checked. As in
+     * a sync dry run, a download with nothing to check "would-refuse" without --allow-unverified;
+     * the signature itself is only fetched by the real install.
+     */
+    private int dryRun(Context ctx, Artifact artifact, boolean wouldBeDefault, String retry, PrintStream say)
+            throws Exception {
+        String signer = signer(artifact);
+        boolean refused = wouldRefuse(artifact, allowUnverified);
+        dryRunLines(artifact, allowUnverified, wouldBeDefault, spec.tool(), retry).forEach(say::println);
+        if (json.json) {
+            Map<String, Object> doc = JsonOut.document();
+            doc.put("status", refused ? "would-refuse" : "would-install");
+            doc.put("dryRun", true);
+            doc.put("label", artifact.label());
+            doc.put("url", artifact.url().toString());
+            doc.put("signedBy", signer);
+            doc.put("checksumAlgorithm", artifact.checksumAlgorithm());
+            doc.put("wouldBeDefault", wouldBeDefault && !refused);
+            doc.put("behind", behind == null ? null
+                    : JsonOut.fields("newest", behind.newest().raw(), "vendors", behind.vendors()));
+            ctx.out.println(JsonOut.write(doc));
+        }
+        return 0;
+    }
+
+    /** Whether the install would be refused: nothing to check the download with, and no --allow-unverified. */
+    static boolean wouldRefuse(Artifact artifact, boolean allowUnverified) {
+        return artifact.checksum() == null && signer(artifact) == null && !allowUnverified;
+    }
+
+    /** The text of {@code jkit install --dry-run}. */
+    static List<String> dryRunLines(Artifact artifact, boolean allowUnverified, boolean wouldBeDefault, Tool tool,
+                                    String retry) {
+        String signer = signer(artifact);
+        boolean refused = wouldRefuse(artifact, allowUnverified);
+        List<String> checks = new ArrayList<>();
+        if (signer != null) {
+            checks.add(signer + "'s signature");
+        }
+        if (artifact.checksum() != null && artifact.checksumAlgorithm() != null) {
+            checks.add(artifact.checksumAlgorithm().toLowerCase(Locale.ROOT).replace("-", "") + " checksum"
+                    + (isStrong(artifact.checksumAlgorithm()) ? "" : " (catches a broken download, not a tampered one)"));
+        }
+        List<String> lines = new ArrayList<>();
+        lines.add((refused ? "would not install " : "would install ") + artifact.label() + " from "
+                + artifact.url().getHost());
+        lines.add(refused ? "  nothing to check it with: no published checksum or signature; to install it anyway: " + retry
+                : checks.isEmpty() ? "  would install it unchecked (--allow-unverified)"
+                : "  would check: " + String.join(" and ", checks));
+        if (wouldBeDefault && !refused) {
+            lines.add("  would be the default " + tool + " (the first one installed)");
+        }
+        return lines;
     }
 
     /** What {@link #behind(Context, Tool, Artifact)} found for this install, for the JSON. */

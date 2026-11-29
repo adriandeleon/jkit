@@ -20,6 +20,7 @@ import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -32,6 +33,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * {@link Http} on the JDK's HttpClient. HttpClient ignores HTTPS_PROXY and NO_PROXY, so the proxy
@@ -69,6 +72,15 @@ public final class JdkHttp implements Http, AutoCloseable {
     private final Duration slowLeft;
     /** Why the proxy setting can't be used; reported on the first request, so offline commands still work. */
     private final String proxyError;
+    /**
+     * The slowest average a download may keep up after {@link #AVERAGE_GRACE}, in bytes per
+     * second; 0: no minimum. JKIT_NETWORK_MIN_SPEED sets it.
+     */
+    private final long minAverage;
+    /** Whether a download ends at {@link #DOWNLOAD_DEADLINE}: only with the built-in minimum speed. */
+    private final boolean deadline;
+    /** Why JKIT_NETWORK_MIN_SPEED can't be used; reported on the first request, like {@link #proxyError}. */
+    private final String speedError;
 
     public JdkHttp(Map<String, String> env) {
         this(env, "jkit", Duration.ofSeconds(60));
@@ -119,7 +131,25 @@ public final class JdkHttp implements Http, AutoCloseable {
                 error = e.getMessage();
             }
         }
+        String speed = firstNonBlank(env, "JKIT_NETWORK_MIN_SPEED");
+        long average = MIN_AVERAGE_BYTES_PER_SECOND;
+        String speedError = null;
+        if (speed != null) {
+            try {
+                long kb = Long.parseLong(speed);
+                if (kb < 0 || kb > 1L << 30) {
+                    throw new NumberFormatException();
+                }
+                average = kb * 1024;
+            } catch (NumberFormatException e) {
+                speedError = "JKIT_NETWORK_MIN_SPEED isn't a number of KB/s (0 or more): " + speed;
+            }
+        }
+        this.minAverage = average;
+        // a speed of your own bounds the time itself (and 0 is no limit): the 3 hours would cut it short
+        this.deadline = speed == null;
         this.proxyError = error;
+        this.speedError = speedError;
         this.builder = builder;
         this.client = builder.build();
     }
@@ -295,12 +325,30 @@ public final class JdkHttp implements Http, AutoCloseable {
         }
     }
 
-    private HttpRequest request(URI uri, Duration timeout) {
-        return HttpRequest.newBuilder(uri)
+    private HttpRequest request(URI uri, Duration timeout, long from, String validator) {
+        HttpRequest.Builder request = HttpRequest.newBuilder(uri)
                 .header("User-Agent", userAgent)
                 .timeout(timeout)
-                .GET()
-                .build();
+                .GET();
+        if (from > 0) {
+            // the rest of the file, but only if it is still the file the first part came from: if
+            // it changed, the server sends all of it (200) and jkit starts over
+            request.header("Range", "bytes=" + from + "-").header("If-Range", validator);
+        }
+        return request.build();
+    }
+
+    /**
+     * How far a download got, so a try after a broken connection asks for the rest (a Range
+     * request) instead of all of it again. It resumes only a response that named its version (a
+     * strong ETag or Last-Modified), and the checksum and signature are checked on the whole file
+     * afterwards as always.
+     */
+    private static final class Resume {
+        /** Bytes of this download in the file so far. */
+        long have;
+        /** The first response's strong ETag or Last-Modified; null: it can't be resumed. */
+        String validator;
     }
 
     /** Version lists and checksums are small: anything bigger is a broken or hostile server. */
@@ -321,7 +369,7 @@ public final class JdkHttp implements Http, AutoCloseable {
     @Override
     public String get(URI uri) throws IOException {
         ByteArrayOutputStream body = new ByteArrayOutputStream();
-        fetch(uri, () -> {
+        fetch(uri, append -> {
             body.reset();
             return body;
         }, Progress.NONE, MAX_TEXT, true);
@@ -335,12 +383,15 @@ public final class JdkHttp implements Http, AutoCloseable {
 
     @Override
     public void download(URI uri, Path target, Progress progress, long max) throws IOException {
-        fetch(uri, () -> Files.newOutputStream(target), progress, Math.min(max, MAX_DOWNLOAD), false);
+        fetch(uri, append -> append
+                ? Files.newOutputStream(target, StandardOpenOption.CREATE, StandardOpenOption.APPEND)
+                : Files.newOutputStream(target), progress, Math.min(max, MAX_DOWNLOAD), false);
     }
 
     @FunctionalInterface
     private interface Sink {
-        OutputStream open() throws IOException;
+        /** @param append keep what an earlier try wrote and add to it (a resumed download) */
+        OutputStream open(boolean append) throws IOException;
     }
 
     /**
@@ -358,8 +409,12 @@ public final class JdkHttp implements Http, AutoCloseable {
         if (proxyError != null) {
             throw new JkitException(proxyError, "fix HTTPS_PROXY (or JKIT_NETWORK_PROXY), e.g. http://proxy.example.com:3128");
         }
+        if (speedError != null) {
+            throw new JkitException(speedError, "e.g. JKIT_NETWORK_MIN_SPEED=8 for 8 KB/s, or 0 for no minimum");
+        }
+        Resume resume = text ? null : new Resume();
         try {
-            fetchTries(client, uri, sink, progress, max, text, true);
+            fetchTries(client, uri, sink, progress, max, text, true, resume);
         } catch (SlowDownload slow) {
             progress.restarting(slow.getMessage());
             HttpClient fresh;
@@ -367,7 +422,7 @@ public final class JdkHttp implements Http, AutoCloseable {
                 fresh = builder.build(); // its own connections: a pooled HTTP/2 one would reach the same server
             }
             try {
-                fetchTries(fresh, uri, sink, progress, max, text, false);
+                fetchTries(fresh, uri, sink, progress, max, text, false, resume); // it goes on from where it was
             } finally {
                 fresh.close();
             }
@@ -375,11 +430,11 @@ public final class JdkHttp implements Http, AutoCloseable {
     }
 
     private void fetchTries(HttpClient client, URI uri, Sink sink, Progress progress, long max, boolean text,
-                            boolean mayRestart) throws IOException {
+                            boolean mayRestart, Resume resume) throws IOException {
         IOException last = null;
         for (int attempt = 1; attempt <= attempts; attempt++) {
             try {
-                fetchOnce(client, uri, sink, progress, max, text, mayRestart);
+                fetchOnce(client, uri, sink, progress, max, text, mayRestart, resume);
                 return;
             } catch (HttpStatusException e) {
                 if (e.status() < 500 && e.status() != 429) {
@@ -405,9 +460,10 @@ public final class JdkHttp implements Http, AutoCloseable {
     }
 
     private void fetchOnce(HttpClient client, URI start, Sink sink, Progress progress, long max, boolean text,
-                           boolean mayRestart) throws IOException {
+                           boolean mayRestart, Resume resume) throws IOException {
         URI uri = start;
         long begun = System.nanoTime();
+        long from = resume != null && resume.validator != null ? resume.have : 0;
         for (int hop = 0; ; hop++) {
             Duration timeout = idle;
             if (text) {
@@ -421,7 +477,8 @@ public final class JdkHttp implements Http, AutoCloseable {
             }
             HttpResponse<InputStream> response;
             try {
-                response = client.send(request(uri, timeout), HttpResponse.BodyHandlers.ofInputStream());
+                response = client.send(request(uri, timeout, from, from > 0 ? resume.validator : null),
+                        HttpResponse.BodyHandlers.ofInputStream());
             } catch (HttpTimeoutException e) {
                 // the server took the connection and never answered: asking again would only wait again
                 throw new NetworkException(uri, e, !(e instanceof HttpConnectTimeoutException));
@@ -455,19 +512,50 @@ public final class JdkHttp implements Http, AutoCloseable {
                     uri = next;
                     continue;
                 }
-                if (status / 100 != 2) {
+                long offset = 0;
+                if (from > 0 && (status == 206 || status == 416)) {
+                    if (status == 416 || rangeStart(response) != from) {
+                        // not the rest that was asked for: the next try starts from the beginning
+                        resume.have = 0;
+                        resume.validator = null;
+                        throw new NetworkException(uri, new IOException("the server couldn't send the rest of the download"));
+                    }
+                    offset = from;
+                } else if (status / 100 != 2) {
                     throw new HttpStatusException(status, uri);
+                } else if (resume != null) {
+                    resume.have = 0; // the whole file, from the start
+                    resume.validator = validator(response);
                 }
-                long total = response.headers().firstValueAsLong("content-length").orElse(-1);
-                if (total > max) {
+                long length = response.headers().firstValueAsLong("content-length").orElse(-1);
+                if (offset + length > max) {
                     throw tooBig(uri, max);
                 }
-                try (OutputStream out = sink.open()) {
-                    copyWithIdleTimeout(uri, in, out, total, progress, max, text, begun, mayRestart);
+                try (OutputStream out = sink.open(offset > 0)) {
+                    copyWithIdleTimeout(uri, in, out, offset, length, progress, max, text, begun, mayRestart, resume);
                 }
                 return;
             }
         }
+    }
+
+    private static final Pattern CONTENT_RANGE = Pattern.compile("bytes\\s+(\\d+)-\\d+/(\\d+|\\*)");
+
+    /** Where a 206's Content-Range starts ({@code bytes 1000-1999/2000}); -1 if it doesn't say. */
+    private static long rangeStart(HttpResponse<?> response) {
+        String range = response.headers().firstValue("content-range").orElse("").trim();
+        Matcher m = CONTENT_RANGE.matcher(range);
+        return m.matches() ? Long.parseLong(m.group(1)) : -1;
+    }
+
+    /** A strong ETag, or else Last-Modified: what If-Range can name; null if neither. */
+    private static String validator(HttpResponse<?> response) {
+        Optional<String> etag = response.headers().firstValue("etag").map(String::trim);
+        if (etag.isPresent() && etag.get().startsWith("\"")) {
+            return etag.get(); // a weak one (W/"...") can't be used with If-Range
+        }
+        return response.headers().firstValue("last-modified").map(String::trim).filter(v -> !v.isEmpty())
+                .orElse(null);
     }
 
     private static JkitException tooBig(URI uri, long max) {
@@ -486,8 +574,9 @@ public final class JdkHttp implements Http, AutoCloseable {
      * {@link #MIN_BYTES_PER_WINDOW} arrive in one such window, or (text) the whole answer takes longer
      * than {@link #TEXT_DEADLINE}: a server dripping a byte at a time can't hang jkit.
      */
-    private void copyWithIdleTimeout(URI uri, InputStream in, OutputStream out, long total, Progress progress,
-                                     long max, boolean text, long begun, boolean mayRestart) throws IOException {
+    private void copyWithIdleTimeout(URI uri, InputStream in, OutputStream out, long offset, long total,
+                                     Progress progress, long max, boolean text, long begun, boolean mayRestart,
+                                     Resume resume) throws IOException {
         long started = System.nanoTime();
         AtomicLong lastData = new AtomicLong(started);
         AtomicLong received = new AtomicLong();
@@ -514,7 +603,7 @@ public final class JdkHttp implements Http, AutoCloseable {
             } else if (text && now - begun > TEXT_DEADLINE.toNanos()) {
                 why = "no complete answer within " + TEXT_DEADLINE.toSeconds() + " s";
                 gaveUp.set(true);
-            } else if (!text && now - started > DOWNLOAD_DEADLINE.toNanos()) {
+            } else if (!text && deadline && now - started > DOWNLOAD_DEADLINE.toNanos()) {
                 why = "not finished after " + DOWNLOAD_DEADLINE.toHours() + " hours";
                 gaveUp.set(true);
             } else if (!judged.get() && now - started > slowAfter.toNanos()) {
@@ -529,10 +618,10 @@ public final class JdkHttp implements Http, AutoCloseable {
                                     : "about " + Math.round(Math.ceil(leftSeconds / 60)) + " min to go") + ")";
                     slow.set(true);
                 }
-            } else if (!text && now - started > AVERAGE_GRACE.toNanos()
-                    && received.get() < MIN_AVERAGE_BYTES_PER_SECOND * ((now - started) / 1_000_000_000L)) {
+            } else if (!text && minAverage > 0 && now - started > AVERAGE_GRACE.toNanos()
+                    && received.get() < minAverage * ((now - started) / 1_000_000_000L)) {
                 // a server can stay above the per-window minimum and still take months for 2 GB
-                why = "under " + MIN_AVERAGE_BYTES_PER_SECOND / 1024 + " KB/s on average";
+                why = "under " + minAverage / 1024 + " KB/s on average (JKIT_NETWORK_MIN_SPEED=<KB/s> lowers it, 0: none)";
                 gaveUp.set(true);
             } else if (!text && now - windowStart.get() > idle.toNanos()) {
                 if (received.get() - windowBytes.get() < MIN_BYTES_PER_WINDOW) {
@@ -561,7 +650,7 @@ public final class JdkHttp implements Http, AutoCloseable {
                 }
                 done += n;
                 received.set(done);
-                if (done > max) {
+                if (offset + done > max) {
                     throw tooBig(uri, max);
                 }
                 try {
@@ -569,7 +658,10 @@ public final class JdkHttp implements Http, AutoCloseable {
                 } catch (IOException e) {
                     throw new LocalWriteException(e);
                 }
-                progress.update(done, total);
+                if (resume != null) {
+                    resume.have = offset + done;
+                }
+                progress.update(offset + done, total < 0 ? -1 : offset + total);
             }
             if (stalled.get() != null) {
                 throw new IOException("closed");

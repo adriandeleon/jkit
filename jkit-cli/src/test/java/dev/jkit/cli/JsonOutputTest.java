@@ -118,4 +118,15 @@ class JsonOutputTest {
         assertThat(doc.path("error").path("hints").toString()).isEqualTo("[\"install it\"]");
         assertThat(doc.path("error").path("exitCode").asInt()).isEqualTo(3);
     }
+
+    @Test
+    void jsonTypedBeforeTheCommandMovesAfterIt() {
+        assertThat(Main.jsonAfterCommand(new String[] {"--json", "status"})).containsExactly("status", "--json");
+        assertThat(Main.jsonAfterCommand(new String[] {"--json", "exec", "jdk@21", "--", "java", "--json"}))
+                .containsExactly("exec", "jdk@21", "--json", "--", "java", "--json");
+        // after the command, or only after --, it stays where it is
+        assertThat(Main.jsonAfterCommand(new String[] {"status", "--json"})).containsExactly("status", "--json");
+        assertThat(Main.jsonAfterCommand(new String[] {"exec", "--", "tool", "--json"}))
+                .containsExactly("exec", "--", "tool", "--json");
+    }
 }

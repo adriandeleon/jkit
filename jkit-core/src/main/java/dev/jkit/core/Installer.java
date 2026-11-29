@@ -180,13 +180,13 @@ public final class Installer {
                 // Older releases of a signing publisher (Temurin before mid-2022, Maven before 3.9.0)
                 // come unsigned. Say so, so the user knows that only the checksum was checked.
                 notes.add("note: no signature jkit can check is published for " + artifact.label()
-                        + "; only its checksum was checked");
+                        + "; only its " + checksumName(artifact) + " checksum was checked"
+                        + (artifact.checksumAlgorithm() == null || Checksums.strong(artifact.checksumAlgorithm()) ? "" : ", which catches a broken download, not a tampered one"));
             } else if (signedBy == null && notes.isEmpty() && artifact.checksum() != null
                     && artifact.checksumAlgorithm() != null) {
                 // a publisher that doesn't sign (Zulu, Gradle, GraalVM CE): say what was checked,
                 // as "signature checked" does for the ones that do
-                notes.add("checksum checked (" + artifact.checksumAlgorithm().toLowerCase(Locale.ROOT)
-                        .replace("-", "") + ")");
+                notes.add("checksum checked (" + checksumName(artifact) + ")");
             }
             // A good signature by a key built into jkit is a stronger check than any checksum. A
             // signature that is published but couldn't be checked (--allow-unverified) leaves the
@@ -342,13 +342,20 @@ public final class Installer {
         }
     }
 
+    /** sha256, sha1, ...: the checksum's algorithm as its file extension names it. */
+    private static String checksumName(Artifact artifact) {
+        return artifact.checksumAlgorithm() == null ? "published"
+                : artifact.checksumAlgorithm().toLowerCase(Locale.ROOT).replace("-", "");
+    }
+
     /** For a signature jkit can't check: throws when {@code required}, else adds a warning to {@code notes}. */
     private static void uncheckable(Artifact artifact, Signatures.Result result, List<String> notes, boolean required) {
         String why = "couldn't check the signature of " + artifact.label() + ": " + result.detail();
         // An unknown key may be the publisher's new one, which a newer jkit knows. A retired key
         // never comes back, so the advice there is a newer build instead.
         String newer = result.outcome() == Signatures.Outcome.UNKNOWN_KEY
-                ? " (a newer jkit may know a new key: jkit self-update)"
+                ? " (it may be a new key of the publisher's, which a newer jkit may know: jkit self-update;"
+                        + " or pick an earlier version)"
                 : result.outcome() == Signatures.Outcome.RETIRED_KEY ? " (pick a newer build)" : "";
         if (required) {
             throw new VerificationRequired(why + newer + refused(artifact));

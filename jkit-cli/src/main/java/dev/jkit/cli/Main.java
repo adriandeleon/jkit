@@ -188,14 +188,13 @@ public final class Main implements Runnable {
         }
     }
 
-    static int run(String... args) {
+    static int run(String... typed) {
+        String[] args = jsonAfterCommand(typed);
         // Only look at jkit's own arguments: everything after -- belongs to the command jkit exec runs.
         List<String> all = Arrays.asList(args);
         List<String> list = all.contains("--") ? all.subList(0, all.indexOf("--")) : all;
         boolean json = list.contains(JsonOut.FLAG);
-        CommandLine cli = new CommandLine(new Main());
-        // No colors: SafeOutput would print picocli's escape codes as text.
-        cli.setColorScheme(CommandLine.Help.defaultColorScheme(CommandLine.Help.Ansi.OFF));
+        CommandLine cli = newCommandLine();
         cli.setExecutionExceptionHandler((ex, cmd, parsed) -> {
             Signals.awaitHandler(); // an error caused by Ctrl-C deleting the work folder isn't shown
             if (System.getenv("JKIT_DEBUG") != null) {
@@ -239,6 +238,38 @@ public final class Main implements Runnable {
             return code;
         }
         return cli.execute(args);
+    }
+
+    /** jkit's command line, as {@link #run} parses it. */
+    static CommandLine newCommandLine() {
+        CommandLine cli = new CommandLine(new Main());
+        // No colors: SafeOutput would print picocli's escape codes as text.
+        cli.setColorScheme(CommandLine.Help.defaultColorScheme(CommandLine.Help.Ansi.OFF));
+        // An @file is an argument like any other: jkit exec -- java @argfile hands it to java,
+        // which reads the file itself (picocli would put the file's lines in its place).
+        cli.setExpandAtFiles(false);
+        return cli;
+    }
+
+    /**
+     * {@code jkit --json status} as {@code jkit status --json}: --json is an option of each
+     * command, so one typed before the command moves to the end of jkit's own arguments (before
+     * the -- of jkit exec).
+     */
+    static String[] jsonAfterCommand(String[] args) {
+        List<String> all = Arrays.asList(args);
+        int end = all.contains("--") ? all.indexOf("--") : all.size();
+        int first = all.indexOf(JsonOut.FLAG);
+        boolean beforeCommand = first >= 0 && first < end
+                && all.subList(0, first).stream().allMatch(a -> a.startsWith("-"));
+        if (!beforeCommand) {
+            return args;
+        }
+        List<String> out = new ArrayList<>(all.subList(0, end));
+        out.remove(first);
+        out.add(JsonOut.FLAG);
+        out.addAll(all.subList(end, all.size()));
+        return out.toArray(String[]::new);
     }
 
     /**
