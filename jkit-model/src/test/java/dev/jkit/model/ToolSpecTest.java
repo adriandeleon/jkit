@@ -81,4 +81,19 @@ class ToolSpecTest {
                 .isInstanceOf(JkitException.class)
                 .hasMessageContaining("is not a version");
     }
+
+    @Test
+    void aVendorWrittenIntoTheVersionIsRefusedNotDropped() {
+        // SDKMAN's 21.0.5-amzn would otherwise be 21.0.5 from the default vendor
+        assertThatThrownBy(() -> ToolSpec.parse("jdk@21.0.5-amzn"))
+                .isInstanceOf(JkitException.class)
+                .hasMessage("'jdk@21.0.5-amzn': '-amzn' isn't part of a version")
+                .satisfies(e -> assertThat(((JkitException) e).hints())
+                        .containsExactly("the vendor goes after it, with a space: jdk@21.0.5 corretto"));
+        assertThatThrownBy(() -> ToolSpec.parse("jdk@21-zulu")).hasMessageContaining("'-zulu'");
+        // pre-release tags are versions
+        assertThat(ToolSpec.parse("jdk@26-ea").version()).isEqualTo("26-ea");
+        assertThat(ToolSpec.parse("maven@4.0.0-rc-4").version()).isEqualTo("4.0.0-rc-4");
+        assertThat(ToolSpec.parse("sbt@2.0.0-M3").version()).isEqualTo("2.0.0-M3");
+    }
 }

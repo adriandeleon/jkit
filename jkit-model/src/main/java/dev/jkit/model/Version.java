@@ -73,6 +73,28 @@ public final class Version implements Comparable<Version> {
         return new Version(text, numbers(core), numbers(buildText), pre, pre ? suffix : "");
     }
 
+    /**
+     * A word after the first {@code -} that is neither a pre-release tag nor a number, as in
+     * {@code 21-zulu} or {@code 21.0.5-amzn} (an SDKMAN id typed as a version); null when there is
+     * none. Such a word would otherwise be dropped without a word, and the vendor with it.
+     */
+    public static String strayLabel(String text) {
+        String core = text.trim();
+        int plus = core.indexOf('+');
+        if (plus >= 0) {
+            core = core.substring(0, plus);
+        }
+        int dash = core.indexOf('-');
+        if (dash < 0) {
+            return null;
+        }
+        String rest = core.substring(dash + 1);
+        if (rest.isEmpty() || isPreReleaseText(rest.toLowerCase(Locale.ROOT)) || !rest.matches(".*[A-Za-z].*")) {
+            return null;
+        }
+        return rest;
+    }
+
     private static boolean isPreReleaseText(String lower) {
         for (String piece : lower.split("[.\\-+_]")) {
             if (PRE.matcher(piece).matches()) {

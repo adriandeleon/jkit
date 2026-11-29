@@ -184,6 +184,9 @@ final class InstallCommand implements Callable<Integer> {
         if (result.fresh() && spec.tool().storeTool() == Tool.JDK) {
             ToolchainsCommand.refresh(ctx, changes);
         }
+        if (result.fresh()) {
+            CurrentLinks.refresh(ctx, changes);
+        }
         // Not fresh means another jkit installed it while this one waited for the store lock.
         say.println((result.fresh() ? "installed " : "already installed (by another jkit just now): ")
                 + artifact.label() + " → " + Changes.tilde(result.installed().home().toString()));

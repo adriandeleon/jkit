@@ -95,6 +95,29 @@ class PruneTest {
         assertThat(old).doesNotExist(); // once it has stopped
     }
 
+    /** jkit remove refuses, as prune keeps, a build a running Gradle daemon uses; --force removes it. */
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void removeRefusesABuildARunningProgramUses() throws Exception {
+        Path gradle = install(Tool.GRADLE, "8.14.2", "");
+        Process daemon = new ProcessBuilder("/bin/sh", "-c", "read x", gradle.resolve("lib/gradle-daemon.jar").toString())
+                .start();
+        try {
+            RemoveCommand remove = new RemoveCommand();
+            remove.spec = dev.jkit.model.ToolSpec.parse("gradle@8.14.2");
+            Context ctx = Context.forEnv(env, new PrintStream(out, true, StandardCharsets.UTF_8));
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> remove.run(ctx))
+                    .hasMessageStartingWith("gradle 8.14.2: a running program uses it (pid " + daemon.pid())
+                    .hasMessageEndingWith("; nothing removed");
+            assertThat(gradle).exists();
+            remove.force = true;
+            remove.run(ctx);
+            assertThat(gradle).doesNotExist();
+        } finally {
+            daemon.destroyForcibly().waitFor();
+        }
+    }
+
     @Test
     @EnabledOnOs(OS.LINUX)
     void aBuildWhoseExecutableIsRunningIsKept() throws Exception {

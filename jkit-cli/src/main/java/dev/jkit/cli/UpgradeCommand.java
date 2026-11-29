@@ -221,6 +221,7 @@ final class UpgradeCommand implements Callable<Integer> {
             if (line.tool().storeTool() == Tool.JDK) {
                 ToolchainsCommand.refresh(ctx, changes);
             }
+            CurrentLinks.refresh(ctx, changes);
             row.put("changes", changes.json());
             say.println("upgraded " + line + ": " + newest.version() + " → " + artifact.version());
             changes.print(say);

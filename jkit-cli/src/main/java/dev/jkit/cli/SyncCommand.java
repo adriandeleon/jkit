@@ -132,7 +132,11 @@ final class SyncCommand implements Callable<Integer> {
     }
 
     /** Updates the toolchains files with jkit's entries if a JDK was installed (or, dry, would be). */
+    /** The toolchains files and the links in current/, after pins were installed. */
     private void refreshToolchains(Context ctx, List<Step> steps, Changes report) {
+        if (!dryRun && steps.stream().anyMatch(s -> s.status().equals("installed"))) {
+            CurrentLinks.refresh(ctx, report);
+        }
         boolean jdk = steps.stream().anyMatch(s -> s.pin().tool().storeTool() == Tool.JDK
                 && (s.status().equals("installed") || s.status().equals("would-install")));
         if (!jdk) {

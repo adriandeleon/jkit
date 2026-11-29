@@ -524,8 +524,11 @@ own `changes`, as a `file` `update`.
 
 `status`: `up-to-date`, `available` (with `--check`), `updated` (a release-archive install,
 replaced in place: `changes` names the binary), or `managed` (installed with a package manager,
-left alone: `command` is what updates it). `installedWith`: `homebrew`, `deb`, `rpm`, `winget`,
-`msi` (the Windows `.msi`, either scope) or `archive`. `latest` is the newest stable release; pre-releases are on the releases page only.
+left alone: `command` is what updates it, or null when jkit can't tell which package manager it
+was). `installedWith`: `homebrew`, `deb`, `rpm`, `winget`, `msi` (the Windows `.msi`, either
+scope), `other` (Nix, Scoop, another package manager, or a copy in `/usr/bin` that dpkg and rpm
+don't own) or `archive`. After an update on Linux and macOS, `changes` also names the old
+binary, kept as `jkit.old` beside the new one until the next update. `latest` is the newest stable release; pre-releases are on the releases page only.
 
 ## `jkit remove <tool>@<version> [vendor] --json`
 

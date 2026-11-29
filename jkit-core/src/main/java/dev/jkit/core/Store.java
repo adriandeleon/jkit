@@ -93,8 +93,20 @@ public final class Store {
         }
     }
 
-    /** Installs matching a version prefix and (for vendor tools) a vendor, newest first. */
+    /**
+     * Installs matching a version prefix and (for vendor tools) a vendor, newest first. A
+     * pre-release (25-ea+30) matches only a spec that names one: a pin of 25 means a release of
+     * 25, as install picks without --pre, not an early-access build that happens to be installed.
+     */
     public List<Installed> find(Tool tool, String versionSpec, Vendor vendor) throws IOException {
+        boolean pre = versionSpec != null && Version.parse(versionSpec).isPreRelease();
+        return findAll(tool, versionSpec, vendor).stream()
+                .filter(i -> pre || !i.version().isPreRelease())
+                .toList();
+    }
+
+    /** {@link #find}, pre-releases included: what jkit remove may remove. */
+    public List<Installed> findAll(Tool tool, String versionSpec, Vendor vendor) throws IOException {
         return list(tool).stream()
                 .filter(i -> i.version().matches(versionSpec))
                 .filter(i -> vendor == null || vendor.equals(i.vendor()))

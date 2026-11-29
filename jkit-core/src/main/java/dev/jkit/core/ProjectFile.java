@@ -6,6 +6,7 @@ import dev.jkit.model.PinnedTool;
 import dev.jkit.model.ProjectSpec;
 import dev.jkit.model.SdkmanIds;
 import dev.jkit.model.Tool;
+import dev.jkit.model.ToolSpec;
 import dev.jkit.model.ToolVersionsIds;
 import dev.jkit.model.Vendor;
 import dev.jkit.model.Version;
@@ -504,8 +505,23 @@ public final class ProjectFile {
         if (version != null && (version.isEmpty() || version.equalsIgnoreCase("latest"))) {
             version = null;
         }
+        if (version != null && version.equalsIgnoreCase(ToolSpec.LTS)) {
+            warnings.add(where + ": " + shown(key) + " = 'lts': " + PinnedTool.LTS_NOT_A_PIN.substring("'lts' ".length())
+                    + ", skipped");
+            return null;
+        }
         if (version != null && !Version.looksLikeVersion(version)) {
             warnings.add(where + ": " + shown(key) + " = '" + shown(versionText) + "' is not a version, skipped");
+            return null;
+        }
+        String stray = version == null ? null : Version.strayLabel(version);
+        if (stray != null) {
+            String base = version.substring(0, version.indexOf('-'));
+            String vendorName = SdkmanIds.vendorName(stray);
+            warnings.add(where + ": " + shown(key) + " = '" + shown(versionText) + "': '-" + shown(stray)
+                    + "' isn't part of a version" + (tool.hasVendors() ? "; write " + shown(key) + " = { version = \""
+                    + shown(base) + "\", vendor = \"" + shown(vendorName != null ? vendorName : stray.toLowerCase(Locale.ROOT))
+                    + "\" }" : "") + ", skipped");
             return null;
         }
         Vendor vendor = null;
@@ -565,7 +581,9 @@ public final class ProjectFile {
             }
             seen.put(tool, i + 1);
             try {
-                tools.put(tool, SdkmanIds.parse(tool, id));
+                List<String> notes = new ArrayList<>();
+                tools.put(tool, SdkmanIds.parse(tool, id, notes));
+                notes.forEach(note -> warnings.add(where + ": " + message(note)));
             } catch (IllegalArgumentException e) {
                 skipped.add(tool);
                 warnings.add(where + ": " + message(e.getMessage()) + ", skipped");
@@ -626,6 +644,8 @@ public final class ProjectFile {
     // .java-version: a Java version (21, 17.0.2, 1.8), or a jenv name (temurin64-21.0.5)
 
     /** jenv's names for the JDKs it knows: {@code <vendor>64-<version>}. */
+    /** A {@code .tool-versions} id in {@code .java-version}, as mise writes it: {@code temurin-21}. */
+    private static final Pattern TOOL_VERSIONS_ID = Pattern.compile("([a-z][a-z-]*?)-(\\d.*)", Pattern.CASE_INSENSITIVE);
     private static final Pattern JENV = Pattern.compile("([a-z][a-z-]*?)64-(\\d.*)", Pattern.CASE_INSENSITIVE);
 
     static ProjectSpec readJavaVersion(Path file) {
@@ -641,11 +661,17 @@ public final class ProjectFile {
                 return jenvName(file, where, text, jenv.group(1).toLowerCase(Locale.ROOT),
                         Version.fromLegacyJava(jenv.group(2)));
             }
+            Matcher named = TOOL_VERSIONS_ID.matcher(text);
+            if (named.matches()) {
+                // temurin-21, corretto-21.0.5: the .tool-versions name mise also accepts here
+                return jenvName(file, where, text, named.group(1).toLowerCase(Locale.ROOT),
+                        Version.fromLegacyJava(named.group(2)));
+            }
             String version = Version.fromLegacyJava(text);
             if (!Version.looksLikeVersion(version)) {
                 return new ProjectSpec(List.of(file), Map.of(), List.of(where + ": '" + shown(text)
-                        + "' is not a Java version (jkit reads numbers such as 21 or 17.0.2, and jenv names such as"
-                        + " temurin64-21.0.5), skipped"), Set.of(Tool.JDK), Map.of());
+                        + "' is not a Java version (jkit reads numbers such as 21 or 17.0.2, jenv names such as"
+                        + " temurin64-21.0.5 and names such as temurin-21), skipped"), Set.of(Tool.JDK), Map.of());
             }
             return new ProjectSpec(List.of(file), Map.of(Tool.JDK, new PinnedTool(Tool.JDK, version, null, false)),
                     List.of());

@@ -289,6 +289,16 @@ public final class Main implements Runnable {
         }
         String name = cmd.getCommandSpec().qualifiedName();
         String message = ex.getMessage();
+        if (ex instanceof CommandLine.UnmatchedArgumentException unmatched && !unmatched.getUnmatched().isEmpty()) {
+            // not picocli's "Unmatched arguments from index 0: 'isntall', 'jdk@17'"
+            List<String> words = unmatched.getUnmatched();
+            boolean command = cmd.getParent() == null && !cmd.getSubcommands().isEmpty()
+                    && !words.getFirst().startsWith("-");
+            message = command ? "'" + words.getFirst() + "' isn't a jkit command"
+                    : (words.getFirst().startsWith("-") && words.size() == 1 ? "unknown option: " : "unexpected "
+                            + (words.size() == 1 ? "argument: " : "arguments: "))
+                            + String.join(" ", words.stream().map(w -> "'" + w + "'").toList());
+        }
         if (ex instanceof CommandLine.MissingParameterException missing
                 && missing.getMissing().getFirst() instanceof CommandLine.Model.PositionalParamSpec p
                 && p.paramLabel().startsWith("<tool>")) {

@@ -144,6 +144,9 @@ final class PruneCommand implements Callable<Integer> {
             if (builds.stream().anyMatch(s -> s.install().tool() == Tool.JDK)) {
                 ToolchainsCommand.refresh(ctx, report);
             }
+            if (!builds.isEmpty()) {
+                CurrentLinks.refresh(ctx, report);
+            }
             report.print(say);
             say.println("freed " + human(bytes));
         }
@@ -153,7 +156,7 @@ final class PruneCommand implements Callable<Integer> {
         return 0;
     }
 
-    private static String usedBy(User user) {
+    static String usedBy(User user) {
         return "a running program uses it (pid " + user.pid()
                 + (user.command() == null ? "" : ", " + Changes.tilde(user.command())) + ")";
     }
@@ -164,22 +167,27 @@ final class PruneCommand implements Callable<Integer> {
      * the OS shows of other processes: usually the user's own.
      */
     static Map<Path, User> inUse(Context ctx, List<Superseded> builds) {
+        return inUseHomes(ctx, builds.stream().map(s -> s.install().home()).toList());
+    }
+
+    /** {@link #inUse} for install folders: the ones a running program uses, with one such program each. */
+    static Map<Path, User> inUseHomes(Context ctx, List<Path> homes) {
         Map<Path, User> found = new LinkedHashMap<>();
-        if (builds.isEmpty()) {
+        if (homes.isEmpty()) {
             return found;
         }
         boolean windows = ctx.platform.isWindows();
         Map<Path, List<String>> folders = new LinkedHashMap<>();
-        for (Superseded s : builds) {
+        for (Path installHome : homes) {
             List<String> names = new ArrayList<>();
-            Path home = s.install().home().toAbsolutePath().normalize();
+            Path home = installHome.toAbsolutePath().normalize();
             names.add(folderText(home, windows));
             try {
                 names.add(folderText(home.toRealPath(), windows)); // ~/.jkit may be a link
             } catch (IOException | RuntimeException e) {
                 // gone meanwhile: the written path still counts
             }
-            folders.put(s.install().home(), names);
+            folders.put(installHome, names);
         }
         long self = ProcessHandle.current().pid();
         try (Stream<ProcessHandle> all = ProcessHandle.allProcesses()) {

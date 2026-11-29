@@ -233,7 +233,7 @@ class PinSyncTest {
 
     @Test
     void syncAppliesInstalledPinsAndKeepsAShellChoice() throws Exception {
-        Files.writeString(project.resolve(".sdkmanrc"), "java=21.0.9-tem\nmaven=3.9\n");
+        Files.writeString(project.resolve(".sdkmanrc"), "java=21.0.9-tem\nmaven=3.9.11\n"); // SDKMAN ids are exact
         env.put("JKIT_ENV_FILE", envFile.toString());
         Path ownMaven = install("maven", "4.0.0", "version=4.0.0\nvendor=\n");
         env.put("JKIT_SHELL_MAVEN", ownMaven.toString());

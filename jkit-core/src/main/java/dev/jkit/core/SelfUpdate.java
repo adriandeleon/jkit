@@ -63,6 +63,11 @@ public final class SelfUpdate {
         MSI_USER("the .msi, just for you", null),
         /** The .msi, installed for all users: in %ProgramFiles%\jkit; updating it needs an administrator. */
         MSI_MACHINE("the .msi, for all users", null),
+        /**
+         * Nix, Scoop, an AUR or other package, or any jkit in /usr/bin that dpkg and rpm don't own:
+         * whatever put it there updates it, so jkit doesn't replace it behind its back.
+         */
+        OTHER("a package manager or a system folder", null),
         ARCHIVE("a release archive", null);
 
         public final String what;
@@ -237,6 +242,9 @@ public final class SelfUpdate {
         if (path.contains("/Cellar/jkit/") || lower.contains("/.linuxbrew/")) {
             return Kind.HOMEBREW;
         }
+        if (path.startsWith("/nix/store/") || lower.contains("/scoop/apps/jkit/")) {
+            return Kind.OTHER;
+        }
         if (platform.isWindows() && lower.contains("/winget/packages/")) {
             return Kind.WINGET;
         }
@@ -250,9 +258,12 @@ public final class SelfUpdate {
                         || exists.test(Path.of("/etc/apt/sources.list.d/vitrina.list"));
                 return repo ? Kind.DEB : Kind.DEB_FILE;
             }
-            if (exists.test(Path.of("/var/lib/rpm")) || exists.test(Path.of("/usr/lib/sysimage/rpm"))) {
+            // the .rpm installs its license there; a jkit copied by hand into /usr/bin has none
+            if ((exists.test(Path.of("/var/lib/rpm")) || exists.test(Path.of("/usr/lib/sysimage/rpm")))
+                    && exists.test(Path.of("/usr/share/licenses/jkit/LICENSE"))) {
                 return Kind.RPM;
             }
+            return Kind.OTHER; // pacman, apk or a copy by hand: not jkit's folder to write to
         }
         return Kind.ARCHIVE;
     }
@@ -335,6 +346,8 @@ public final class SelfUpdate {
     /**
      * Puts {@code fresh} where {@code binary} is, keeping {@code binary}'s permissions. Copied next to
      * it first, then renamed over it in one step, so the old binary stays whole if anything fails.
+     * On Linux and macOS the old binary stays as {@code jkit.old} beside it (replaced by the next
+     * update), so a release that turns out broken can be undone with one mv.
      * Windows can't replace a running .exe, but can rename it: the old one becomes {@code jkit.exe.old}
      * ({@code jkit.exe.1.old} and so on while an older jkit still running holds that one), which the
      * next self-update deletes. Returns the .old file left behind, or null.
@@ -351,8 +364,15 @@ public final class SelfUpdate {
         try {
             if (!windows) {
                 Files.setPosixFilePermissions(staged, Files.getPosixFilePermissions(binary));
+                Path old = binary.resolveSibling(binary.getFileName() + ".old");
+                Files.deleteIfExists(old);
+                try {
+                    Files.createLink(old, binary); // the same file under a second name: no copy
+                } catch (IOException | UnsupportedOperationException e) {
+                    Files.copy(binary, old, StandardCopyOption.COPY_ATTRIBUTES);
+                }
                 Files.move(staged, binary, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-                return null;
+                return old;
             }
             Path old = freeOld(binary);
             Files.move(binary, old);

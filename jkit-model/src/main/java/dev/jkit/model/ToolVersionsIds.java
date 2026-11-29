@@ -68,7 +68,14 @@ public final class ToolVersionsIds {
         if (text.equalsIgnoreCase("latest")) {
             return new PinnedTool(tool, null, null, false);
         }
-        if (tool != Tool.JDK || (!text.isEmpty() && Character.isDigit(text.charAt(0)))) {
+        if (text.equalsIgnoreCase("lts")) {
+            throw new IllegalArgumentException(PinnedTool.LTS_NOT_A_PIN);
+        }
+        if (tool != Tool.JDK) {
+            requireVersion(text, value);
+            return new PinnedTool(tool, SdkmanIds.exact(text), null, false); // gradle 8.10 is 8.10, not 8.10.2
+        }
+        if (!text.isEmpty() && Character.isDigit(text.charAt(0))) {
             requireVersion(text, value);
             return new PinnedTool(tool, text, null, false);
         }

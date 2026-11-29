@@ -53,6 +53,17 @@ public record ToolSpec(Tool tool, String version) {
             throw new JkitException("'" + text.trim() + "': '" + version + "' is not a version",
                     "e.g. " + tool.id() + "@21, " + tool.id() + "@21.0.5, or " + tool.id() + "@latest");
         }
+        String stray = Version.strayLabel(version);
+        if (stray != null) {
+            // jdk@21-zulu, jdk@21.0.5-amzn: SDKMAN's way, where the vendor would be dropped unseen
+            String base = version.substring(0, version.indexOf('-'));
+            String vendor = SdkmanIds.vendorName(stray);
+            throw new JkitException("'" + text.trim() + "': '-" + stray + "' isn't part of a version",
+                    tool.hasVendors()
+                            ? "the vendor goes after it, with a space: " + tool.id() + "@" + base + " "
+                                    + (vendor != null ? vendor : stray.toLowerCase(java.util.Locale.ROOT))
+                            : "e.g. " + tool.id() + "@" + base);
+        }
         return new ToolSpec(tool, version);
     }
 

@@ -159,7 +159,9 @@ final class Resolve {
     /** Like above; {@code command} (use, remove or exec) is what the hints suggest running again. */
     static List<Installed> installed(Context ctx, ToolSpec spec, Vendor vendor, String typedVendor, boolean fx,
                                      String command) throws IOException {
-        List<Installed> all = ctx.store.find(spec.tool(), spec.version(), vendor);
+        boolean remove = command.equals("remove");
+        List<Installed> all = remove ? ctx.store.findAll(spec.tool(), spec.version(), vendor)
+                : ctx.store.find(spec.tool(), spec.version(), vendor);
         List<Installed> plain = all.stream().filter(i -> !i.fx()).toList();
         List<Installed> withFx = all.stream().filter(Installed::fx).toList();
         List<Installed> matches = fx ? withFx : plain.isEmpty() ? withFx : plain;
@@ -178,9 +180,19 @@ final class Resolve {
         } else if (!command.equals("remove")) {
             hints.add("install it:          " + install);
         }
+        for (Installed early : ctx.store.findAll(spec.tool(), spec.version(), vendor)) {
+            if (early.version().isPreRelease() && (early.fx() == fx || !fx)) {
+                // a release was asked for: an early-access build counts only when named
+                hints.add("an early-access build is installed: jkit " + command + " " + spec.tool().id() + "@"
+                        + early.version().raw() + (early.vendor() == null ? "" : " " + early.vendor().name())
+                        + (command.equals("exec") ? " -- <command>" : ""));
+                break;
+            }
+        }
         if (vendor != null) {
             TreeSet<String> others = new TreeSet<>();
-            for (Installed i : ctx.store.find(spec.tool(), spec.version(), null)) {
+            for (Installed i : remove ? ctx.store.findAll(spec.tool(), spec.version(), null)
+                    : ctx.store.find(spec.tool(), spec.version(), null)) {
                 if (i.fx() == fx || !fx) { // with --fx, only vendors that have an fx build
                     others.add(i.vendor().name());
                 }

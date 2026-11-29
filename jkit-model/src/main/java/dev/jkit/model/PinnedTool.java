@@ -5,6 +5,12 @@ package dev.jkit.model;
  * ({@code null} means newest); {@code vendor} is {@code null} when the project doesn't care.
  */
 public record PinnedTool(Tool tool, String version, Vendor vendor, boolean fx) {
+    /**
+     * Why a project file can't pin {@code lts}, which the command line takes: a pin names a
+     * release, and the newest LTS moves when one comes out, so teammates would get different JDKs.
+     */
+    public static final String LTS_NOT_A_PIN = "'lts' moves when a new LTS release comes out, so a project"
+            + " file pins the release itself, e.g. 25 (jkit pin jdk@lts writes the newest)";
 
     public PinnedTool {
         if (version != null && (tool == Tool.JDK || tool == Tool.GRAALVM)) {
