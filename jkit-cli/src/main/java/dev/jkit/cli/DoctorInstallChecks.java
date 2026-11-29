@@ -96,6 +96,16 @@ final class DoctorInstallChecks {
 
     static void store(DoctorReport r) throws IOException {
         Store store = r.ctx.store;
+        for (Installed i : store.list(Tool.JDK)) {
+            if (i.vendor() != null && !dev.jkit.sources.FoojaySource.plausible(i.vendor().foojayName(), i.version())) {
+                // installed from foojay data that garbled the version (graalvm-ce 25.4.4.1): it sorts
+                // above every real build of its release
+                r.warn("jdk " + i.label() + " is filed under a version no JDK release has (foojay listed it"
+                        + " so), which looks newer than every real " + i.major() + "; jkit upgrade installs the"
+                        + " real newest beside it",
+                        "jkit upgrade jdk@" + i.major() + " " + i.vendor().name());
+            }
+        }
         int installs = 0;
         boolean any = false;
         for (Tool tool : List.of(Tool.JDK, Tool.MAVEN, Tool.GRADLE, Tool.SBT)) {
@@ -226,7 +236,7 @@ final class DoctorInstallChecks {
                 if (plan.changes()) {
                     r.warn(r.tilde(file) + " lists jkit's JDKs, but not the ones installed now", fix);
                 } else {
-                    r.ok(r.tilde(file) + " lists jkit's " + ToolchainsCommand.count(jdks.size()));
+                    r.ok(r.tilde(file) + " lists jkit's " + ToolchainsCommand.count(plan.jdks().size()));
                 }
             }
             for (String warning : plan.warnings()) {

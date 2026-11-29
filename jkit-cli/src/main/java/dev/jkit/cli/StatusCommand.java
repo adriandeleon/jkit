@@ -68,7 +68,7 @@ final class StatusCommand implements Callable<Integer> {
             any = true;
         }
         if (!any) {
-            out.println("nothing active or installed yet · try: jkit search jdk");
+            out.println("nothing active or installed yet · try: jkit install jdk@21 (jkit search jdk lists the others)");
         }
         if (result.projectError() != null) {
             out.println("project file error: " + Changes.tilde(result.projectError()));

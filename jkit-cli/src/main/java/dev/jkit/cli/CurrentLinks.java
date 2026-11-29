@@ -67,10 +67,16 @@ final class CurrentLinks {
         String folder = file.toString();
         int dash = name.indexOf('-');
         String release = dash < 0 ? name : name.substring(0, dash);
-        String rest = dash < 0 ? "" : name.substring(dash);
         boolean sameRelease = folder.startsWith(release) && (folder.length() == release.length()
                 || ".+-".indexOf(folder.charAt(release.length())) >= 0);
-        return sameRelease && (rest.isEmpty() || folder.endsWith(rest));
+        // the folder is <version>-<vendor>[-fx] (a release's version has no -): the names jkit
+        // gives it are exactly <major> (not for an fx build) and <major>-<vendor>[-fx]
+        int vendorAt = folder.indexOf('-');
+        String vendorPart = vendorAt < 0 ? "" : folder.substring(vendorAt + 1);
+        if (dash < 0) {
+            return sameRelease && !folder.endsWith("-fx");
+        }
+        return sameRelease && !vendorPart.isEmpty() && name.substring(dash + 1).equals(vendorPart);
     }
 
     /** The names jkit gives its links: 21, 21-zulu, 21-zulu-fx; 3.9 for Maven and Gradle; 1 for sbt. */

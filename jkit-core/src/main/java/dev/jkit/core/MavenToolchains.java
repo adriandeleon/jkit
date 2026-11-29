@@ -121,9 +121,7 @@ public final class MavenToolchains {
         b.append(i1).append(BEGIN_COMMENT).append(nl);
         for (Installed jdk : jdks) {
             if (jdk.version().isPreRelease()) {
-                // <version>28</version> for 28-ea would come first and match [17,): Maven would
-                // build with an early-access JDK that nothing asked for
-                continue;
+                continue; // see Toolchains.plan: no early-access JDK for Maven
             }
             b.append(i1).append("<toolchain>").append(nl)
                     .append(i2).append("<type>jdk</type>").append(nl)

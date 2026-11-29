@@ -121,6 +121,20 @@ public final class FoojaySource {
         // vendor asked for into one of those, so the names compare as they are.
         all.removeIf(p -> !p.vendor().foojayName().equals(vendor.foojayName())
                 || p.major() != major || p.version().part(0) != major);
+        // foojay's answer by major can miss the newest build that its list of newest builds has
+        // (for GraalVM CE 25 it gives only 25i4, while the list has 25i6): add that one
+        try {
+            for (Pkg newest : newestPerVendorAndMajor(platform, fx, pre)) {
+                boolean listed = all.stream().anyMatch(p -> p.fileName().equals(newest.fileName())
+                        || p.version().equals(newest.version()));
+                if (!listed && newest.vendor().foojayName().equals(vendor.foojayName()) && newest.major() == major
+                        && newest.version().part(0) == major) {
+                    all.add(newest);
+                }
+            }
+        } catch (IOException | RuntimeException e) {
+            // offline without that list cached: the builds by major are what there is
+        }
         all.sort(Comparator.comparing(Pkg::version).reversed());
         return all;
     }
@@ -837,12 +851,49 @@ public final class FoojaySource {
 
     /**
      * Whether a JDK version can be real: from Java 9 on, the second number (JEP 322's interim
-     * release) has always been 0 (21.0.5, 25.0.1). foojay has listed GraalVM Community builds as
-     * 25.4.4.1, which would sort above every real 25 and become what upgrade installs. Mandrel's
-     * version carries its own release after a + and isn't affected.
+     * release) has always been 0 (21.0.5, 25.0.1). Mandrel's version carries its own release after
+     * a + and isn't affected; Gluon's GraalVM builds are numbered by their own releases (21.2,
+     * 22.1.0.1) and are taken as foojay lists them.
      */
-    static boolean plausible(String distribution, Version version) {
-        return version.part(0) < 9 || version.partCount() < 2 || version.part(1) == 0;
+    public static boolean plausible(String distribution, Version version) {
+        return distribution.equals("gluon_graalvm") || version.part(0) < 9 || version.partCount() < 2
+                || version.part(1) == 0;
+    }
+
+    private static final Pattern FILE_VERSION = Pattern.compile("(?<![0-9.])([0-9]{1,3}(?:\\.[0-9]+){1,5})(?=[_+-])");
+
+    /**
+     * The version of a build: foojay's java_version when it can be real, else the first of its
+     * distribution_version and the version in its file name that can, with the same feature
+     * release; null when none can. GraalVM Community's interim builds put the interim in
+     * java_version (25.4.4.1 for graalvm-community-jdk-25i4-25.0.4.1.1), and from 25i6 foojay
+     * swapped the two fields: dropping the entry would leave no GraalVM CE 25 to install.
+     */
+    static String jdkVersion(String distribution, String version, String distributionVersion, String fileName) {
+        if (plausible(distribution, Version.parse(version))) {
+            return version;
+        }
+        if (Version.parse(version).isPreRelease()) {
+            // GraalVM CE's dev builds (25.5.5-ea, distribution_version "25"): a fallback would turn
+            // them into a release 25, and their download is refused anyway (graalvm-ce-dev-builds)
+            return null;
+        }
+        int feature = Version.parse(version).part(0);
+        List<String> others = new ArrayList<>();
+        others.add(distributionVersion);
+        Matcher m = FILE_VERSION.matcher(fileName);
+        while (m.find()) {
+            others.add(m.group(1));
+        }
+        for (String other : others) {
+            if (other != null && !other.isEmpty() && Version.isSafeText(other) && Version.looksLikeVersion(other)) {
+                Version v = Version.parse(other);
+                if (v.part(0) == feature && plausible(distribution, v)) {
+                    return other;
+                }
+            }
+        }
+        return null;
     }
 
     private static final Pattern CORRETTO_FILE = Pattern.compile("amazon-corretto-([0-9]+(?:\\.[0-9]+)*)[-_].*");
@@ -871,6 +922,8 @@ public final class FoojaySource {
         // the platform's usual archive type when both types are listed.
         Map<String, Pkg> byKey = new LinkedHashMap<>();
         Map<String, Version> respin = new HashMap<>();
+        Map<String, String> keyOfFile = new HashMap<>();
+        Set<String> recoveredKeys = new HashSet<>();
         for (JsonNode n : root.path("result")) {
             if (platform.isLinux() && !Json.text(n, "lib_c_type").equals(platform.libc())) {
                 continue;
@@ -891,8 +944,14 @@ public final class FoojaySource {
                     || !Set.of("tar.gz", "tgz", "zip").contains(Json.text(n, "archive_type"))) {
                 continue; // fields jkit can't safely use in a folder name, a file name or a request
             }
-            if (!plausible(distribution, Version.parse(version))) {
-                continue; // a garbled java_version (graalvm-community 25.4.4.1 for 25.0.4.1): not a JDK release
+            boolean recovered = false;
+            if (Version.looksLikeVersion(version)) {
+                String given = version;
+                version = jdkVersion(distribution, version, own, Json.text(n, "filename"));
+                if (version == null) {
+                    continue; // no version of it can be a JDK release
+                }
+                recovered = !version.equals(given);
             }
             Pkg pkg = new Pkg(Json.text(n, "id"), Vendor.fromFoojay(distribution),
                     n.path("major_version").asInt(), Version.parse(version),
@@ -905,8 +964,24 @@ public final class FoojaySource {
             // (Corretto 11.0.20.8.1 and 11.0.20.9.1 are both 11.0.20). Take the newest by the
             // vendor's own number, not whichever one foojay happens to list first.
             String key = pkg.vendor().foojayName() + "|" + pkg.version().raw();
+            // one file listed twice (foojay has both 25.0.4.1 and, with the fields swapped,
+            // 25.4.4.1 for GraalVM CE 25i4): one version only, the one java_version gave as is,
+            // or upgrade would "upgrade" to the same file
+            String other = keyOfFile.get(pkg.fileName());
+            if (other != null && !other.equals(key)) {
+                if (recovered || !recoveredKeys.contains(other)) {
+                    continue;
+                }
+                byKey.remove(other);
+                respin.remove(other);
+            }
+            keyOfFile.put(pkg.fileName(), key);
+            if (recovered) {
+                recoveredKeys.add(key);
+            }
             Pkg existing = byKey.get(key);
-            Version number = Version.parse(respin(distribution, pkg.fileName(), own));
+            // a recovered version's distribution_version is the garbled one: not a respin number
+            Version number = Version.parse(respin(distribution, pkg.fileName(), recovered ? "" : own));
             int newer = existing == null ? 1 : number.compareTo(respin.get(key));
             if (newer > 0 || newer == 0 && !existing.archiveType().equals(preferred) && pkg.archiveType().equals(preferred)) {
                 byKey.put(key, pkg);

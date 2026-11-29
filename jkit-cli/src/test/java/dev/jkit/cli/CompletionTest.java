@@ -67,15 +67,36 @@ class CompletionTest {
         java.nio.file.Path zshrc = tmp.resolve(".zshrc");
         java.nio.file.Path global = tmp.resolve("etc-zshrc");
         java.nio.file.Files.writeString(zshrc, "# compinit\nexport PATH=$HOME/bin:$PATH\n");
-        assertThat(HookCommand.zshLoadsCompletion(zshrc, tmp, java.util.List.of(global))).isFalse(); // a comment
+        assertThat(HookCommand.zshLoadsCompletion(zshrc, tmp, java.util.List.of(global), tmp.resolve("os-release"))).isFalse(); // a comment
         java.nio.file.Files.writeString(zshrc, "source ~/.zsh/completion.zsh\n");
         java.nio.file.Files.createDirectories(tmp.resolve(".zsh"));
         java.nio.file.Files.writeString(tmp.resolve(".zsh/completion.zsh"), "autoload -Uz compinit; compinit\n");
-        assertThat(HookCommand.zshLoadsCompletion(zshrc, tmp, java.util.List.of(global))).isTrue(); // sourced
+        assertThat(HookCommand.zshLoadsCompletion(zshrc, tmp, java.util.List.of(global), tmp.resolve("os-release"))).isTrue(); // sourced
         java.nio.file.Files.writeString(zshrc, "bindkey -e\n");
         java.nio.file.Files.writeString(global, "  autoload -U compinit\n  compinit\n"); // Ubuntu's /etc/zsh/zshrc
-        assertThat(HookCommand.zshLoadsCompletion(zshrc, tmp, java.util.List.of(global))).isTrue();
-        java.nio.file.Files.writeString(zshrc, "skip_global_compinit=1\n");
-        assertThat(HookCommand.zshLoadsCompletion(zshrc, tmp, java.util.List.of(global))).isFalse();
+        assertThat(HookCommand.zshLoadsCompletion(zshrc, tmp, java.util.List.of(global), tmp.resolve("os-release"))).isTrue();
+        java.nio.file.Files.writeString(zshrc, "skip_global_compinit=1\n"); // too late in .zshrc: no effect
+        assertThat(HookCommand.zshLoadsCompletion(zshrc, tmp, java.util.List.of(global), tmp.resolve("os-release"))).isTrue();
+        java.nio.file.Files.writeString(tmp.resolve(".zshenv"), "skip_global_compinit=1\n");
+        assertThat(HookCommand.zshLoadsCompletion(zshrc, tmp, java.util.List.of(global), tmp.resolve("os-release"))).isFalse();
+        java.nio.file.Files.delete(tmp.resolve(".zshenv"));
+        // Debian's /etc/zsh/zshrc: compinit only where os-release says ubuntu; skip from .zshenv
+        java.nio.file.Files.writeString(zshrc, "bindkey -e\n");
+        java.nio.file.Files.writeString(global, "if (( ${${(@f)\"$(</etc/os-release)\"}[(I)ID*=*ubuntu]} )) &&\n"
+                + "   [[ -z \"$skip_global_compinit\" ]]; then\n  autoload -U compinit\n  compinit\nfi\n");
+        java.nio.file.Files.writeString(tmp.resolve("os-release"), "ID=debian\n");
+        assertThat(HookCommand.zshLoadsCompletion(zshrc, tmp, java.util.List.of(global), tmp.resolve("os-release"))).isFalse();
+        java.nio.file.Files.writeString(tmp.resolve("os-release"), "ID=ubuntu\nID_LIKE=debian\n");
+        assertThat(HookCommand.zshLoadsCompletion(zshrc, tmp, java.util.List.of(global), tmp.resolve("os-release"))).isTrue();
+        java.nio.file.Files.writeString(tmp.resolve(".zshenv"), "skip_global_compinit=1\n");
+        assertThat(HookCommand.zshLoadsCompletion(zshrc, tmp, java.util.List.of(global), tmp.resolve("os-release"))).isFalse();
+        // sourced behind a test, and in a loop (can't tell: yes)
+        java.nio.file.Files.writeString(zshrc, "[[ -f ~/.zsh/completion.zsh ]] && source ~/.zsh/completion.zsh\n");
+        assertThat(HookCommand.zshLoadsCompletion(zshrc, tmp, java.util.List.of(), tmp.resolve("os-release"))).isTrue();
+        java.nio.file.Files.writeString(zshrc, "for f in ~/.zsh/*.zsh; do source \"$f\"; done\n");
+        assertThat(HookCommand.zshLoadsCompletion(zshrc, tmp, java.util.List.of(), tmp.resolve("os-release"))).isTrue();
+        // a # inside quotes isn't a comment
+        assertThat(HookCommand.loadsCompletion("echo \" # \" && compinit\n")).isTrue();
+        assertThat(HookCommand.loadsCompletion("x=${#arr} # compinit\n")).isFalse();
     }
 }

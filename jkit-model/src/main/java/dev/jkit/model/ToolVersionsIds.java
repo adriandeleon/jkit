@@ -41,9 +41,14 @@ public final class ToolVersionsIds {
 
     private ToolVersionsIds() { }
 
-    /** Whether {@code name} is a JDK vendor jkit knows by that name (temurin, zulu, corretto, …). */
+    /**
+     * Whether {@code name} is a JDK vendor jkit knows by that name (temurin, zulu, corretto, …),
+     * as the command line and the links in current/ write it: semeru-certified, eliya and
+     * openlogic too, which a .tool-versions id maps to other vendors or doesn't name.
+     */
     public static boolean knownVendor(String name) {
-        return KNOWN.contains(name.toLowerCase(java.util.Locale.ROOT));
+        String lower = name.toLowerCase(java.util.Locale.ROOT);
+        return KNOWN.contains(lower) || Set.of("semeru-certified", "eliya", "openlogic").contains(lower);
     }
 
     /** The tool for a {@code .tool-versions} name, or {@code null} for ones jkit doesn't manage. */

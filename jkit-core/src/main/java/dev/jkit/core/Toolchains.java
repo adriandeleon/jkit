@@ -97,7 +97,12 @@ public final class Toolchains {
     }
 
     /** Reads {@code file} and works out what {@code op} makes of it; null {@code op} only looks. */
-    public static Plan plan(BuildTool tool, Path file, List<Installed> jdks, Path jdkRoot, Op op) throws IOException {
+    public static Plan plan(BuildTool tool, Path file, List<Installed> all, Path jdkRoot, Op op) throws IOException {
+        // Maven gets no early-access JDK: as <version>28</version>, first in the file, a 28-ea would
+        // match a [17,) requirement ahead of the releases. Gradle matches language versions
+        // exactly, so its list keeps them. plan.jdks() is what the file lists, for the counts
+        List<Installed> jdks = tool == BuildTool.MAVEN
+                ? all.stream().filter(j -> !j.version().isPreRelease()).toList() : all;
         String before = Files.exists(file) ? TextFiles.text(file) : null;
         boolean managed = before != null && switch (tool) {
             case MAVEN -> MavenToolchains.managed(before);

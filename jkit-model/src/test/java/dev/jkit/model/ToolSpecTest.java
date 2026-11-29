@@ -110,6 +110,19 @@ class ToolSpecTest {
         assertThatThrownBy(() -> ToolSpec.parse("jdk@21.0.5-zulu.fx"))
                 .satisfies(e -> assertThat(((JkitException) e).hints())
                         .containsExactly("the vendor and --fx go after it: jdk@21.0.5 zulu --fx"));
+        // jkit's own multi-word vendor names, as the links in current/ spell them
+        assertThatThrownBy(() -> ToolSpec.parse("jdk@21-graalvm-ce"))
+                .satisfies(e -> assertThat(((JkitException) e).hints())
+                        .containsExactly("the vendor goes after it, with a space: jdk@21 graalvm-ce"));
+        assertThatThrownBy(() -> ToolSpec.parse("jdk@21-liberica-nik"))
+                .satisfies(e -> assertThat(((JkitException) e).hints()).containsExactly(
+                        "the vendor goes after it, with a space: jdk@21 liberica-nik"));
+        assertThatThrownBy(() -> ToolSpec.parse("jdk@21-semeru-certified"))
+                .satisfies(e -> assertThat(((JkitException) e).hints()).containsExactly(
+                        "the vendor goes after it, with a space: jdk@21 semeru-certified"));
+        assertThatThrownBy(() -> ToolSpec.parse("jdk@21.0.5-ea.1-zulu"))
+                .satisfies(e -> assertThat(((JkitException) e).hints()).containsExactly(
+                        "the vendor goes after it, with a space: jdk@21.0.5-ea-1 zulu"));
         assertThatThrownBy(() -> ToolSpec.parse("jdk@21-zulu-123"))
                 .satisfies(e -> assertThat(((JkitException) e).hints())
                         .containsExactly("the vendor goes after it, with a space: jdk@21 zulu"));

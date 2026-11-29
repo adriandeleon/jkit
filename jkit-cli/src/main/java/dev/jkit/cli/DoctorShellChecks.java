@@ -50,7 +50,22 @@ final class DoctorShellChecks {
             return;
         }
         String name = Path.of(r.ctx.env.getOrDefault("SHELL", "bash")).getFileName().toString();
-        String fix = switch (name) {
+        Path installed = Changes.hookFile(r.ctx);
+        String reload = name.equals("fish") ? "jkit hook fish | source" : "eval \"$(jkit hook " + name + ")\"";
+        // right after jkit hook --install the startup file has it already: only a new shell is missing
+        String profile = null;
+        if (installed != null && name.equals("bash")) {
+            try {
+                profile = HookCommand.profileWithoutBashrc(HookCommand.userHome(r.ctx));
+            } catch (JkitException noHome) {
+                // as if there were none
+            }
+        }
+        String fix = installed != null && profile != null
+                ? "open a terminal that isn't a login shell (login shells read ~/" + profile + ", which doesn't load "
+                        + r.tilde(installed) + ": add to it [ -f ~/.bashrc ] && . ~/.bashrc), or for this one: " + reload
+                : installed != null ? "open a new shell (" + r.tilde(installed) + " loads it), or for this one: "
+                + reload : switch (name) {
             case "zsh" -> "jkit hook zsh --install, then open a new shell";
             case "fish" -> "jkit hook fish --install, then open a new shell";
             default -> Changes.HOOK_SETUP + ", then open a new shell";
