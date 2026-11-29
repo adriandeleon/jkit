@@ -95,6 +95,33 @@ class PruneTest {
         assertThat(old).doesNotExist(); // once it has stopped
     }
 
+    /** --links only refreshes ~/.jkit/current/, removing no build; a dry run lists the links, also as JSON. */
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void linksOnlyRefreshesTheCurrentLinks() throws Exception {
+        Path old = install(Tool.GRADLE, "8.14.2", "");
+        Path newer = install(Tool.GRADLE, "8.14.3", "");
+        PruneCommand cmd = new PruneCommand();
+        cmd.linksOnly = true;
+        cmd.dryRun = true;
+        cmd.json.json = true;
+        out.reset();
+        cmd.run(Context.forEnv(env, new PrintStream(out, true, StandardCharsets.UTF_8),
+                new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8)), project, now);
+        JsonNode doc = new ObjectMapper().readTree(output());
+        assertThat(doc.path("links").path(0).path("link").asText()).endsWith("current" + java.io.File.separator
+                + "gradle" + java.io.File.separator + "8.14");
+        assertThat(doc.path("links").path(0).path("target").asText()).isEqualTo(newer.toString());
+        assertThat(home.resolve("current")).doesNotExist();
+
+        cmd.dryRun = false;
+        cmd.json.json = false;
+        out.reset();
+        cmd.run(Context.forEnv(env, new PrintStream(out, true, StandardCharsets.UTF_8)), project, now);
+        assertThat(home.resolve("current/gradle/8.14").toRealPath()).isEqualTo(newer.toRealPath());
+        assertThat(old).exists(); // --links removes no build
+    }
+
     /** jkit remove refuses, as prune keeps, a build a running Gradle daemon uses; --force removes it. */
     @Test
     @DisabledOnOs(OS.WINDOWS)

@@ -122,7 +122,7 @@ Never uses the network. Reads the project file found from the working directory 
       "home": "/home/me/.jkit/global/jdk",
       "installed": { "tool": "jdk", "id": "17.0.13+11-zulu", "...": "the install object" },
       "version": "17.0.13+11",
-      "pin": { "version": "21", "vendor": null, "fx": false },
+      "pin": { "version": "21", "vendor": null, "fx": false, "exact": false },
       "pinInstalled": { "tool": "jdk", "id": "21.0.9+10-temurin", "...": "the install object" },
       "wanted": { "source": "project", "home": "/home/me/.jkit/tools/jdk/21.0.9+10-temurin" },
       "global": { "target": "/home/me/.jkit/tools/jdk/17.0.13+11-zulu", "missing": false },
@@ -134,6 +134,9 @@ Never uses the network. Reads the project file found from the working directory 
 ```
 
 - `tools` always has `jdk`, `maven`, `gradle`, `sbt`, `graalvm`, in that order.
+- A `pin` (here and in `pin`, `unpin` and `sync`) is `version` as the file writes it, `vendor`,
+  `fx`, and `exact`: false when `version` is a prefix (`"21"` is any 21, as in `jkit.toml`), true
+  when it means that release only (`.sdkmanrc`'s `gradle=8.10` is 8.10, not 8.10.2).
 - `source` is what this shell has: `shell` (`jkit use`), `project`, `global`, `outside` (a
   `*_HOME` jkit didn't set), `stale` (a jkit install nothing chooses any more) or `none`.
 - `wanted.source` is what jkit would pick (shell, then project, then global, else `none`);
@@ -417,8 +420,8 @@ reset. The text lines go to stderr.
 
 ```json
 { "schemaVersion": 1, "file": "/home/me/src/app/jkit.toml", "created": false, "tool": "jdk",
-  "pin": { "version": "21", "vendor": null, "fx": false },
-  "previous": { "version": "17", "vendor": null, "fx": false },
+  "pin": { "version": "21", "vendor": null, "fx": false, "exact": false },
+  "previous": { "version": "17", "vendor": null, "fx": false, "exact": false },
   "installed": { "...": "the install object the pin picks, or null when it isn't installed yet" },
   "changes": [ { "kind": "file", "name": "/home/me/src/app/jkit.toml", "action": "update", "value": null } ],
   "notes": [] }
@@ -432,7 +435,7 @@ latest release (`jkit pin jdk@latest`, written as `jdk = "latest"`). With the sh
 
 ```json
 { "schemaVersion": 1, "file": "/home/me/src/app/jkit.toml", "tool": "jdk", "removed": true,
-  "previous": { "version": "21", "vendor": null, "fx": false }, "changes": [], "notes": [] }
+  "previous": { "version": "21", "vendor": null, "fx": false, "exact": false }, "changes": [], "notes": [] }
 ```
 
 `removed` is false (and nothing changes) when the file didn't pin the tool.
@@ -445,7 +448,7 @@ latest release (`jkit pin jdk@latest`, written as `jdk = "latest"`). With the sh
   "dryRun": false,
   "project": { "dir": "/home/me/src/app", "files": ["/home/me/src/app/jkit.toml"], "warnings": [] },
   "tools": [
-    { "tool": "jdk", "pin": { "version": "21", "vendor": null, "fx": false },
+    { "tool": "jdk", "pin": { "version": "21", "vendor": null, "fx": false, "exact": false },
       "status": "already-installed", "label": "21.0.9+10 temurin", "installed": { "...": "the install object" } }
   ],
   "changes": [], "notes": []
@@ -478,7 +481,7 @@ or is null; while it is set, the file's values don't apply, so their `source` is
 <value> --json` and `jkit config unset <key> --json` print it as it is after the change, plus
 `changed` (false when the file already said so), `changes` and `notes`.
 
-## `jkit prune [--dry-run] --json`
+## `jkit prune [--dry-run] [--links] --json`
 
 ```json
 { "schemaVersion": 1, "dryRun": false,
@@ -494,12 +497,17 @@ or is null; while it is set, the file's values don't apply, so their `source` is
 `builds` are installs with a newer stable build in the same release line (`newer`), other than a
 global one, one this shell uses, or one the project here pins. `inUse` are such builds kept because a
 running program uses them: `pid` and `command` (null when the OS doesn't say) name one, whose
-executable is in the build or whose arguments name a file in it (a Gradle daemon's classpath). A
+executable is in the build, whose arguments name a file in it (a Gradle daemon's classpath), or,
+on Linux, that runs in a folder of it. A
 `jkit use` in another shell that runs nothing from the build can't be seen. `leftovers` are folders interrupted
 installs and removals left; a work folder jkit can't tell is in use (see `store` under
 `doctor`) is never removed and isn't listed, but named on stderr with its age. `cache` holds the
 cached version lists older than 30 days. `bytes` is the
-space freed (or, in a dry run, that would be). `changes` is empty in a dry run.
+space freed (or, in a dry run, that would be). `changes` is empty in a dry run, which has `links`
+instead: each link in `~/.jkit/current/` that would change, `{ "link": …, "target": … }`, with
+`target` null for one that would go. A real run lists the links it changed in `changes` (`kind:
+link`). With `--links`, only the links are brought up to date: `builds`, `inUse`, `leftovers` and
+`cache` are empty.
 
 ## `jkit toolchains [--maven] [--gradle] [--dry-run] [--remove] --json`
 

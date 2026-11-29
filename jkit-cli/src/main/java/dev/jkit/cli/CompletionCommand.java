@@ -10,7 +10,7 @@ import picocli.CommandLine.Command;
 import picocli.CommandLine.Parameters;
 
 @Command(name = "completion",
-        description = {"Prints the bash completion script.",
+        description = {"Prints the completion script for bash and zsh.",
                 "zsh works through bashcompinit.",
                 "The shell hook and the Linux packages already load it."})
 final class CompletionCommand implements Callable<Integer> {
@@ -56,10 +56,12 @@ final class CompletionCommand implements Callable<Integer> {
 
     /**
      * picocli runs compinit in zsh when compdef isn't there yet: a second compinit, or compaudit's
-     * prompt, when the hook line comes before the user's own compinit. jkit waits for the first
-     * prompt instead, once the whole .zshrc has run: compdef is there by then if the user runs
-     * compinit, and only if they don't (a plain .zshrc) does jkit run it, with -i so that insecure
-     * folders are skipped rather than asked about. Either way it loads once and stops waiting.
+     * prompt, when the hook line comes before the user's own compinit, and a whole completion
+     * system turned on, unannounced, for someone who has none. jkit never runs it: it registers
+     * its completion once compdef is there, checking at each prompt (a {@code type} builtin, so
+     * nothing to notice), since compinit may come late (zinit's turbo mode, zsh-defer). With no
+     * compinit at all there is no completion, as for every other command; {@code jkit hook
+     * --install} says how to turn it on.
      */
     static final String ZSH_COMPINIT = """
               if ! type compdef > /dev/null; then
@@ -76,11 +78,11 @@ final class CompletionCommand implements Callable<Integer> {
               if type compdef > /dev/null 2>&1; then
                 __jkit_complete_now=1
               else
-                # at the first prompt, after the rest of .zshrc (and its compinit, if any)
+                # once compinit has run, after this line or later (zinit turbo): jkit never runs it
                 __jkit_complete_wait() {
+                  type compdef > /dev/null 2>&1 || return 0
                   add-zsh-hook -d precmd __jkit_complete_wait
                   unfunction __jkit_complete_wait
-                  type compdef > /dev/null 2>&1 || { autoload -U +X compinit && compinit -i; }
                   __jkit_complete
                 }
                 autoload -Uz add-zsh-hook && add-zsh-hook precmd __jkit_complete_wait

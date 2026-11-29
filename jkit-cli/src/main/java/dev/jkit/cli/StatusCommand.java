@@ -162,8 +162,8 @@ final class StatusCommand implements Callable<Integer> {
                             + (s.source() == Source.NONE ? "none" : label(s.source()))
                             + (hookLoaded(ctx) ? ": jkit sync"
                                     // sync can't change a shell without the hook: say so, not "jkit sync" again
-                                    : ", and the jkit hook that would switch it isn't loaded ("
-                                            + Changes.hookHint(ctx) + "); for one command: jkit exec -- <command>");
+                                    : "; no jkit hook here to switch it (" + Changes.hookHint(ctx)
+                                            + "), or for one command: jkit exec -- <command>");
             case GLOBAL -> switch (s.source()) {
                 case OUTSIDE -> tool.homeVariable() + " is set outside jkit and wins over the global " + tool
                         + "; remove it from your shell profile to use jkit's";
@@ -201,11 +201,9 @@ final class StatusCommand implements Callable<Integer> {
     }
 
     static String installCommand(PinnedTool pin) {
-        if (pin.exact() && !pin.match().equals(pin.version())) {
-            // .sdkmanrc's gradle=8.10 is 8.10 itself, which jkit install gradle@8.10 (newest 8.10.x) isn't
-            return "jkit sync";
-        }
-        return "jkit install " + pin.tool() + "@" + (pin.version() == null ? "latest" : pin.version())
+        // an exact pin's match(): .sdkmanrc's gradle=8.10 is gradle@8.10.0, that release only, where
+        // gradle@8.10 would be the newest 8.10.x
+        return "jkit install " + pin.tool() + "@" + (pin.version() == null ? "latest" : pin.match())
                 + (pin.vendor() == null ? "" : " " + pin.vendor().name()) + (pin.fx() ? " --fx" : "");
     }
 

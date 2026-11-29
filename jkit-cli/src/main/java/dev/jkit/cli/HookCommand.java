@@ -117,6 +117,14 @@ final class HookCommand implements Callable<Integer> {
         }
     }
 
+    /**
+     * Whether a ~/.zshrc turns on zsh's completion system: its own compinit, or a framework that
+     * runs it (oh-my-zsh, prezto, zinit, zim, antidote, antigen, zgenom).
+     */
+    static boolean loadsCompletion(String zshrc) {
+        return zshrc.matches("(?s).*\\b(compinit|zicompinit|oh-my-zsh|zprezto|zinit|zimfw|antidote|antigen|zgenom|znap)\\b.*");
+    }
+
     static Path userHome(Context ctx) {
         // an empty or relative HOME would put the rc file in the current folder
         Path home = Fs.path(ctx.env.get("HOME"));
@@ -192,6 +200,11 @@ final class HookCommand implements Callable<Integer> {
             }
             if (shell.equals("bash")) {
                 bashLoginNote(userHome, report);
+            }
+            if (shell.equals("zsh") && !loadsCompletion(written)) {
+                // jkit doesn't turn zsh's completion system on behind the user's back
+                report.note("tab completion needs zsh's completion system, which " + shown + " doesn't seem to load;"
+                        + " to have it, add anywhere in it: autoload -Uz compinit && compinit");
             }
         }
         boolean switched = autoSwitch && turnOnAutoSwitch(ctx, report);

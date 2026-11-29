@@ -103,29 +103,32 @@ public final class Version implements Comparable<Version> {
             base = core.substring(0, dash);
             rest = core.substring(dash + 1);
         }
-        if (fxDot) {
-            base = base.replaceFirst("(?i)\\.(fx|javafx)$", "");
-        }
-        if (!rest.isEmpty() && isPreReleaseText(rest.toLowerCase(Locale.ROOT))) {
-            return fxDot ? new Stray(base, null, true, "fx") : null;
-        }
+        String number = fxDot ? base.replaceFirst("(?i)\\.(fx|javafx)$", "") : base;
+        // each word on its own: a pre-release tag (26-ea-zulu: the ea) stays part of the version,
+        // and doesn't let a vendor or fx after it through
         String vendor = null;
         boolean fx = fxDot;
         List<String> unknown = new ArrayList<>();
-        for (String word : rest.isEmpty() ? new String[0] : rest.split("[-.]")) {
+        List<String> kept = new ArrayList<>();
+        for (String word : rest.isEmpty() ? new String[0] : rest.split("-")) {
+            String lower = word.toLowerCase(Locale.ROOT);
             String sdkman = SdkmanIds.vendorName(word);
-            if (vendor == null && (sdkman != null || ToolVersionsIds.knownVendor(word))) {
-                vendor = sdkman != null ? sdkman : word.toLowerCase(Locale.ROOT);
-            } else if (word.equalsIgnoreCase("fx") || word.equalsIgnoreCase("javafx")) {
+            if (isPreReleaseText(lower) || BUILD_LABEL.matcher(word).matches()
+                    || !word.isEmpty() && word.chars().allMatch(Character::isDigit)) {
+                kept.add(word);
+            } else if (vendor == null && (sdkman != null || ToolVersionsIds.knownVendor(word))) {
+                vendor = sdkman != null ? sdkman : lower;
+            } else if (lower.equals("fx") || lower.equals("javafx")) {
                 fx = true;
-            } else if (!BUILD_LABEL.matcher(word).matches() && !word.chars().allMatch(Character::isDigit)) {
+            } else {
                 unknown.add(word);
             }
         }
         if (vendor == null && !fx && unknown.isEmpty()) {
             return null;
         }
-        return new Stray(base, vendor, fx, core.substring(base.length()));
+        String version = number + (kept.isEmpty() ? "" : "-" + String.join("-", kept));
+        return new Stray(version, vendor, fx, core.substring(number.length()));
     }
 
     /** Whether {@code text} asks for a CRaC build ({@code 17.0.13-crac}, {@code 17.0.13.crac}), which jkit doesn't install. */

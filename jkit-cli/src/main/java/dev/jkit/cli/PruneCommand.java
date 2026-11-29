@@ -85,8 +85,7 @@ final class PruneCommand implements Callable<Integer> {
         if (linksOnly) {
             Changes report = new Changes(ctx);
             if (dryRun) {
-                List<String> lines = CurrentLinks.wouldChange(ctx);
-                lines.forEach(say::println);
+                List<CurrentLinks.LinkChange> lines = wouldLink(ctx, say);
                 if (lines.isEmpty()) {
                     say.println("the links in " + Changes.tilde(ctx.home.root().resolve("current").toString()) + " are up to date");
                 }
@@ -144,7 +143,7 @@ final class PruneCommand implements Callable<Integer> {
         if (builds.isEmpty() && leftovers.isEmpty() && cache.isEmpty()) {
             say.println("nothing to prune");
             if (dryRun) {
-                CurrentLinks.wouldChange(ctx).forEach(say::println);
+                wouldLink(ctx, say);
             } else {
                 CurrentLinks.refresh(ctx, report); // links gone out of date, as doctor reports them
                 report.print(say);
@@ -165,7 +164,7 @@ final class PruneCommand implements Callable<Integer> {
                 ToolchainsCommand.wouldRefresh(ctx, report);
                 report.print(say);
             }
-            CurrentLinks.wouldChange(ctx).forEach(say::println);
+            wouldLink(ctx, say);
             say.println("would free " + human(bytes) + "; run without --dry-run to remove");
         } else {
             Pruned pruned = prune(ctx, cwd, builds, cache, report, say);
@@ -483,6 +482,17 @@ final class PruneCommand implements Callable<Integer> {
                 : String.format(Locale.ROOT, "%.1f GB", mb / 1024);
     }
 
+    /** What a dry run would change in current/, as the JSON's links. */
+    private List<Object> linkRows = List.of();
+
+    /** Prints what a dry run would change in current/, and keeps it for the JSON. */
+    private List<CurrentLinks.LinkChange> wouldLink(Context ctx, PrintStream say) throws IOException {
+        List<CurrentLinks.LinkChange> changes = CurrentLinks.wouldChange(ctx);
+        changes.forEach(c -> say.println(c.line()));
+        linkRows = changes.stream().map(c -> (Object) c.json()).toList();
+        return changes;
+    }
+
     private Map<String, Object> document(List<Object> buildRows, List<Object> keptRows, List<Path> leftovers,
             List<Path> cache, long bytes, List<Object> removedBuilds, Changes report) {
         List<Object> changes = new ArrayList<>(removedBuilds);
@@ -496,6 +506,9 @@ final class PruneCommand implements Callable<Integer> {
         doc.put("bytes", bytes);
         doc.put("changes", changes);
         doc.put("notes", report.notes());
+        if (dryRun) {
+            doc.put("links", linkRows); // what would change in current/; a real run lists them in changes
+        }
         return doc;
     }
 }

@@ -44,8 +44,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   keep them current and print each link they change; the first time, one line says the folder
   was made. `jkit doctor` warns about links that went out of date (a build folder deleted by
   hand), and **`jkit prune --links`** fixes only those, removing nothing (`prune --dry-run` lists
-  link changes too). Links and files of your own in `current/` are left alone: jkit only touches
-  links that point into its `tools/`. Early-access builds get none.
+  link changes too, and its `--json` has them as `links`). Links and files of your own in
+  `current/` are left alone: jkit only touches links with the names it gives that point into its
+  `tools/` (on Windows, with the home's real path too, for a profile behind a junction or on a
+  `subst` drive). The default vendor comes from `config.toml`, not `JKIT_JDK_VENDOR`: the links
+  are the machine's, so one shell's variable doesn't move them for the IDE. Early-access builds
+  get none.
 - **`.sdkmanrc` reads Mandrel's and Liberica NIK's release ids**: `24.1.1.r23-mandrel` is Mandrel
   24.1.1 for Java 23, and `23.1.5.r21-nik` pins Liberica NIK for Java 21 (with a warning, since jkit
   lists NIK builds by their Java version).
@@ -59,14 +63,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   install Temurin 21.0.5, and `jdk = "21-zulu"` in `jkit.toml` pinned the default vendor. The
   command line now refuses it (`the vendor goes after it, with a space: jdk@21.0.5 corretto`), and
   a project file skips it with a warning that gives the long form to write. JavaFX written the
-  same way (`21-zulu-fx`, `21.0.5.fx-librca`) and words jkit can't place (`21-foo`) are refused
-  too, rather than dropped; build labels as `java -version` prints them (`1.8.0_472-b08`,
+  same way (`21-zulu-fx`, `21.0.5.fx-librca`, `26-ea-zulu`) and words jkit can't place (`21-foo`)
+  are refused too, rather than dropped, with a pre-release tag kept in the hint (`jdk@26-ea zulu`); build labels as `java -version` prints them (`1.8.0_472-b08`,
   `21-LTS`) are part of the version. A CRaC build (`17.0.13-crac`) is refused: jkit doesn't
   install those.
 - **A release pin never picks an early-access build.** With only `25-ea+30` installed, `jdk = "25"`
   used to be satisfied by it, and `upgrade` and `prune` then left it alone for good. Now the pin
-  wants a release of 25. After the usual install or sync advice, `status`, `sync`, `exec`, `env`
-  and `use` add that an early-access build is installed and how to pin it instead
+  wants a release of 25. After the usual install or sync advice (or, for a major with no release
+  yet, that there is none), `status`, `sync`, `exec`, `env` and `use` add that an early-access
+  build is installed and how to pin it instead
   (`jkit pin jdk@25-ea`); for Maven, Gradle and sbt they call it a pre-release. `jkit pin jdk`
   with an early-access JDK active writes `25-ea`, `jkit install jdk@26 --pre` suggests
   `jkit use jdk@26-ea --global`, and `jkit remove` still finds it.
@@ -81,9 +86,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `tail -f` inside the build): a best effort, which the help says.
 - **The zsh hook no longer runs `compinit`.** picocli's completion ran it when `compdef` wasn't
   defined yet, writing a `~/.zcompdump` or setting off compaudit's prompt when the hook line came
-  before your own `compinit`. Completion now loads at the first prompt, once `.zshrc` has run:
-  with your `compinit` if it has one, else jkit runs `compinit -i` then (skipping insecure
-  folders instead of asking).
+  before your own `compinit`, and turned on zsh's whole completion system for anyone without one.
+  jkit's completion now registers once your `compinit` has run, however late (zinit's turbo
+  mode, zsh-defer). Without one there is none, as for every other command, and
+  `jkit hook --install` says how to turn it on.
 - **`jkit self-update` leaves package-managed installs alone**: a jkit from Nix or Scoop, or one in
   `/usr/bin` that dpkg and rpm don't own (pacman, apk, a copy by hand), is reported as `other`
   instead of being replaced in place. An `.rpm` install is recognised by the files the package
@@ -119,7 +125,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   entries to it.
 - `--json` pins (`status`, `sync`, `pin`, `unpin`) have `exact`: true for an `.sdkmanrc` Maven,
   Gradle or sbt version, which matches that release only. The hint for one that isn't installed
-  is `jkit sync`, not an install command that would pick a newer patch.
+  names that release (`jkit install gradle@8.10.0`), not a prefix that would pick a newer patch.
+- `jkit` and `jkit --help` end with where to start (`jkit hook --install`, `jkit install jdk@21`,
+  `jkit status`) and the docs' address. `jkit --json exec …` says that exec has no `--json`.
 - `jkit status --json --json` works like `jkit --json status --json`. docs/json.md now says that new
   values of a field such as `status` or `installedWith` can appear without a `schemaVersion` bump.
 - Clearer messages: `jkit status` without the hook says how to load it, then how to run one
