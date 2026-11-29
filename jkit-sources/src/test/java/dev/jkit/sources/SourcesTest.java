@@ -453,6 +453,23 @@ class SourcesTest {
         assertThat(FoojaySource.plausible("graalvm_community", dev.jkit.model.Version.parse("25.0.2+10"))).isTrue();
         assertThat(FoojaySource.plausible("zulu", dev.jkit.model.Version.parse("8.0.432"))).isTrue();
         assertThat(FoojaySource.plausible("mandrel", dev.jkit.model.Version.parse("21+23.1.8"))).isTrue();
+        assertThat(FoojaySource.plausible("gluon_graalvm", dev.jkit.model.Version.parse("21.2"))).isTrue();
+    }
+
+    @Test
+    void aGarbledJavaVersionIsReadFromTheOtherFields() {
+        // GraalVM CE 25i4 as foojay lists it: the interim in java_version, the JDK's in the others
+        assertThat(FoojaySource.jdkVersion("graalvm_community", "25.4.4.1", "25.0.4.1",
+                "graalvm-community-jdk-25i4-25.0.4.1.1_linux-x64_bin.tar.gz")).isEqualTo("25.0.4.1");
+        assertThat(FoojaySource.jdkVersion("graalvm_community", "25.4.4.1", "",
+                "graalvm-community-jdk-25i4-25.0.4.1.1_linux-x64_bin.tar.gz")).isEqualTo("25.0.4.1.1");
+        // 25i6: foojay swapped the two fields, so java_version is the right one
+        assertThat(FoojaySource.jdkVersion("graalvm_community", "25.0.5.1", "25.6.5.1",
+                "graalvm-community-jdk-25i6-25.0.5.1_linux-x64_bin.tar.gz")).isEqualTo("25.0.5.1");
+        // nothing plausible: the entry goes
+        assertThat(FoojaySource.jdkVersion("graalvm_community", "25.4.4.1", "25.4.4.1", "graalvm-25i4.tar.gz")).isNull();
+        assertThat(FoojaySource.jdkVersion("temurin", "21.0.5+11", "21.0.5", "OpenJDK21U-jdk_x64_linux.tar.gz"))
+                .isEqualTo("21.0.5+11");
     }
 
     @Test

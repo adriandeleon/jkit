@@ -226,7 +226,7 @@ final class DoctorInstallChecks {
                 if (plan.changes()) {
                     r.warn(r.tilde(file) + " lists jkit's JDKs, but not the ones installed now", fix);
                 } else {
-                    r.ok(r.tilde(file) + " lists jkit's " + ToolchainsCommand.count(jdks.size()));
+                    r.ok(r.tilde(file) + " lists jkit's " + ToolchainsCommand.count(plan.jdks().size()));
                 }
             }
             for (String warning : plan.warnings()) {

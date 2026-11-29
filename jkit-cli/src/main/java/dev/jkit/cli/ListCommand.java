@@ -42,7 +42,7 @@ final class ListCommand implements Callable<Integer> {
             }
         }
         if (!any) {
-            ctx.out.println("nothing installed yet · try: jkit search jdk");
+            ctx.out.println("nothing installed yet · try: jkit install jdk@21 (jkit search jdk lists the others)");
         }
         return 0;
     }

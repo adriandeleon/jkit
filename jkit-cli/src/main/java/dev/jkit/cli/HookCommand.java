@@ -125,46 +125,54 @@ final class HookCommand implements Callable<Integer> {
      * don't count.
      */
     static boolean loadsCompletion(String zshrc) {
-        return zshrc.lines().map(l -> l.replaceFirst("(^|\\s)#.*$", ""))
+        return uncommented(zshrc).lines()
                 .anyMatch(l -> l.matches(".*\\b(compinit|zicompinit|oh-my-zsh|zprezto|zinit|zimfw|antidote|antigen|zgenom|znap)\\b.*"));
     }
 
-    private static final Pattern SOURCED = Pattern.compile("^\\s*(?:source|\\.)\\s+[\"']?([^\\s\"';]+)");
+    /** A file sourced anywhere on a line: "source x", ". x", "[[ -f x ]] && source x", "do source $f". */
+    private static final Pattern SOURCED = Pattern.compile("(?:^|[;&|{(]|\\s)(?:source|\\.)\\s+[\"']?([^\\s\"';)]+)");
 
     /**
-     * Whether zsh starts with its completion system on: the system zshrc that runs compinit for
-     * everyone (Ubuntu's /etc/zsh/zshrc, unless skip_global_compinit), the user's ~/.zshrc, or a
-     * file ~/.zshrc sources (Manjaro's and grml's configs, a ~/.zsh/completion.zsh). Only one level
-     * of sourcing is followed, and variables other than ~ and $HOME aren't; unclear is "yes", so
-     * the note isn't wrong in the other direction.
+     * Whether zsh starts with its completion system on: a system zshrc that runs compinit (Ubuntu's
+     * /etc/zsh/zshrc, which Debian ships too but runs compinit from only on Ubuntu, and not when
+     * skip_global_compinit is set in .zshenv), the user's ~/.zshrc, or a file it sources (Manjaro's
+     * and grml's configs, a ~/.zsh/completion.zsh, also as "[[ -f x ]] && source x"). One level of
+     * sourcing is followed; a path with other variables in it counts as yes, so the note isn't
+     * wrong in the other direction.
      */
     static boolean zshLoadsCompletion(Path zshrc, Path userHome) {
-        return zshLoadsCompletion(zshrc, userHome, List.of(Path.of("/etc/zsh/zshrc"), Path.of("/etc/zshrc")));
+        return zshLoadsCompletion(zshrc, userHome, List.of(Path.of("/etc/zsh/zshrc"), Path.of("/etc/zshrc")),
+                Path.of("/etc/os-release"));
     }
 
-    /** {@link #zshLoadsCompletion(Path, Path)} with the system zshrc files given. */
-    static boolean zshLoadsCompletion(Path zshrc, Path userHome, List<Path> globals) {
+    /** {@link #zshLoadsCompletion(Path, Path)} with the system zshrc files and os-release given. */
+    static boolean zshLoadsCompletion(Path zshrc, Path userHome, List<Path> globals, Path osRelease) {
+        String text = readQuietly(zshrc).orElse("");
+        String zshenv = readQuietly(zshrc.resolveSibling(".zshenv")).orElse("");
+        boolean skipGlobal = uncommented(zshenv + "\n" + text).contains("skip_global_compinit");
         for (Path global : globals) {
-            if (readQuietly(global).map(HookCommand::loadsCompletion).orElse(false)) {
-                String user = readQuietly(zshrc).orElse("");
-                if (!user.contains("skip_global_compinit")) {
+            String g = readQuietly(global).orElse("");
+            if (!skipGlobal && loadsCompletion(g)) {
+                // Debian's file runs it only where os-release says ubuntu: (I)ID*=*ubuntu
+                boolean ubuntuOnly = g.contains("os-release") && g.contains("ubuntu");
+                boolean ubuntu = readQuietly(osRelease).orElse("").lines()
+                        .anyMatch(l -> l.startsWith("ID") && l.contains("ubuntu"));
+                if (!ubuntuOnly || ubuntu) {
                     return true;
                 }
             }
         }
-        String text = readQuietly(zshrc).orElse("");
         if (loadsCompletion(text)) {
             return true;
         }
-        for (String line : text.lines().toList()) {
+        for (String line : uncommented(text).lines().toList()) {
             Matcher m = SOURCED.matcher(line);
-            if (m.find()) {
+            while (m.find()) {
                 String file = m.group(1).replaceFirst("^(~|\\$HOME|\\$\\{HOME\\})(?=/)", Matcher.quoteReplacement(userHome.toString()));
-                if (file.contains("$")) {
+                if (file.contains("$") || file.contains("*")) {
                     return true; // can't tell where it points: don't claim there's no compinit
                 }
-                Path sourced = userHome.resolve(file);
-                if (readQuietly(sourced).map(HookCommand::loadsCompletion).orElse(false)) {
+                if (readQuietly(userHome.resolve(file)).map(HookCommand::loadsCompletion).orElse(false)) {
                     return true;
                 }
             }
@@ -172,9 +180,41 @@ final class HookCommand implements Callable<Integer> {
         return false;
     }
 
+    /**
+     * {@code text} without its comments: a # at the start of a word, outside quotes (not the one
+     * in "#", ${#var} or $#).
+     */
+    static String uncommented(String text) {
+        StringBuilder out = new StringBuilder();
+        for (String line : text.lines().toList()) {
+            char quote = 0;
+            int cut = line.length();
+            for (int i = 0; i < line.length(); i++) {
+                char c = line.charAt(i);
+                if (quote != 0) {
+                    if (c == quote) {
+                        quote = 0;
+                    } else if (c == '\\' && quote == '"') {
+                        i++;
+                    }
+                } else if (c == '\'' || c == '"') {
+                    quote = c;
+                } else if (c == '\\') {
+                    i++;
+                } else if (c == '#' && (i == 0 || Character.isWhitespace(line.charAt(i - 1)) || line.charAt(i - 1) == ';')) {
+                    cut = i;
+                    break;
+                }
+            }
+            out.append(line, 0, cut).append('\n');
+        }
+        return out.toString();
+    }
+
     private static java.util.Optional<String> readQuietly(Path file) {
         try {
-            return Files.isRegularFile(file) ? java.util.Optional.of(Files.readString(file)) : java.util.Optional.empty();
+            // in whatever encoding it has (a Latin-1 .zshrc too), as jkit reads the files it edits
+            return Files.isRegularFile(file) ? java.util.Optional.of(TextFiles.text(file)) : java.util.Optional.empty();
         } catch (IOException | RuntimeException e) {
             return java.util.Optional.empty();
         }

@@ -79,6 +79,15 @@ class ToolchainsTest {
     }
 
     @Test
+    void thePlanListsWhatEachFileGets(@org.junit.jupiter.api.io.TempDir Path dir) throws Exception {
+        List<Installed> all = List.of(jdk("28-ea+5", "temurin", false), T21, Z17);
+        assertThat(Toolchains.plan(Toolchains.BuildTool.MAVEN, dir.resolve("toolchains.xml"), all, dir,
+                Toolchains.Op.WRITE).jdks()).containsExactly(T21, Z17);
+        assertThat(Toolchains.plan(Toolchains.BuildTool.GRADLE, dir.resolve("gradle.properties"), all, dir,
+                Toolchains.Op.WRITE).jdks()).hasSize(3); // Gradle matches exact language versions
+    }
+
+    @Test
     void anEarlyAccessJdkIsNotListedForMaven() {
         // <version>28</version> would match [17,) ahead of the releases
         String text = MavenToolchains.update(FILE, null, List.of(jdk("28-ea+5", "temurin", false), T21, Z17));
