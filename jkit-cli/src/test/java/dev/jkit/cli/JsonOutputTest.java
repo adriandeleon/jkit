@@ -128,6 +128,9 @@ class JsonOutputTest {
         assertThat(Main.jsonAfterCommand(new String[] {"--json", "--json", "list"})).containsExactly("list", "--json");
         assertThat(Main.jsonAfterCommand(new String[] {"--json", "list", "--json"})).containsExactly("list", "--json");
         assertThat(Main.jsonAfterCommand(new String[] {"status", "--json", "--json"})).containsExactly("status", "--json");
+        // before a subcommand, where picocli would give it to the parent
+        assertThat(Main.jsonAfterCommand(new String[] {"config", "--json", "get", "jdk.vendor"}))
+                .containsExactly("config", "get", "jdk.vendor", "--json");
         // after the command, or only after --, it stays where it is
         assertThat(Main.jsonAfterCommand(new String[] {"status", "--json"})).containsExactly("status", "--json");
         assertThat(Main.jsonAfterCommand(new String[] {"exec", "--", "tool", "--json"}))

@@ -107,6 +107,12 @@ class ToolSpecTest {
         assertThatThrownBy(() -> ToolSpec.parse("jdk@21.fx-ea"))
                 .satisfies(e -> assertThat(((JkitException) e).hints()).containsExactly("--fx goes after it: jdk@21-ea --fx"));
         assertThatThrownBy(() -> ToolSpec.parse("jdk@21-ea-javafx")).hasMessageContaining("isn't part of a version");
+        assertThatThrownBy(() -> ToolSpec.parse("jdk@21.0.5-zulu.fx"))
+                .satisfies(e -> assertThat(((JkitException) e).hints())
+                        .containsExactly("the vendor and --fx go after it: jdk@21.0.5 zulu --fx"));
+        assertThatThrownBy(() -> ToolSpec.parse("jdk@21-zulu-123"))
+                .satisfies(e -> assertThat(((JkitException) e).hints())
+                        .containsExactly("the vendor goes after it, with a space: jdk@21 zulu"));
         // build labels that name no vendor stay part of the version: java -version's 1.8.0_472-b08
         assertThat(ToolSpec.parse("jdk@8u472-b08").version()).isEqualTo("8u472-b08");
         assertThat(ToolSpec.parse("jdk@1.8.0_472-b08").version()).isEqualTo("8.0_472-b08");

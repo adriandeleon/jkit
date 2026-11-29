@@ -71,4 +71,17 @@ class HelpTextTest {
             collect(sub, tooLong);
         }
     }
+
+    @org.junit.jupiter.api.Test
+    void onlyJkitsOwnHelpSaysWhereToStart() {
+        picocli.CommandLine cli = Main.newCommandLine();
+        org.assertj.core.api.Assertions.assertThat(cli.getUsageMessage()).contains("Start here:");
+        for (picocli.CommandLine sub : cli.getSubcommands().values()) {
+            org.assertj.core.api.Assertions.assertThat(sub.getUsageMessage()).as(sub.getCommandName())
+                    .doesNotContain("Start here:");
+        }
+        for (String line : Main.FOOTER) {
+            org.assertj.core.api.Assertions.assertThat(line.length()).isLessThanOrEqualTo(80);
+        }
+    }
 }

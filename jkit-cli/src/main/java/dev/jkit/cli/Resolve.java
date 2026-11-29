@@ -243,7 +243,8 @@ final class Resolve {
      */
     static String unreleased(Context ctx, ToolSpec spec) {
         if ((spec.tool() != Tool.JDK && spec.tool() != Tool.GRAALVM) || spec.version() == null
-                || !Version.looksLikeVersion(spec.version())) {
+                || !Version.looksLikeVersion(spec.version())
+                || Version.parse(spec.version()).isPreRelease()) { // 28-ea asks for early access: install it
             return null;
         }
         FoojaySource cached = ctx.cachedFoojay();

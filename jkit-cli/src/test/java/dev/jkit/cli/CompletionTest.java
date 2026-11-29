@@ -60,4 +60,22 @@ class CompletionTest {
         assertThat(HookCommand.loadsCompletion("autoload -Uz compinit\ncompinit\n")).isTrue();
         assertThat(HookCommand.loadsCompletion("export PATH=$HOME/bin:$PATH\n")).isFalse();
     }
+
+    @Test
+    void zshCompletionIsFoundWhereZshrcFilesTurnItOn(@org.junit.jupiter.api.io.TempDir java.nio.file.Path tmp)
+            throws Exception {
+        java.nio.file.Path zshrc = tmp.resolve(".zshrc");
+        java.nio.file.Path global = tmp.resolve("etc-zshrc");
+        java.nio.file.Files.writeString(zshrc, "# compinit\nexport PATH=$HOME/bin:$PATH\n");
+        assertThat(HookCommand.zshLoadsCompletion(zshrc, tmp, java.util.List.of(global))).isFalse(); // a comment
+        java.nio.file.Files.writeString(zshrc, "source ~/.zsh/completion.zsh\n");
+        java.nio.file.Files.createDirectories(tmp.resolve(".zsh"));
+        java.nio.file.Files.writeString(tmp.resolve(".zsh/completion.zsh"), "autoload -Uz compinit; compinit\n");
+        assertThat(HookCommand.zshLoadsCompletion(zshrc, tmp, java.util.List.of(global))).isTrue(); // sourced
+        java.nio.file.Files.writeString(zshrc, "bindkey -e\n");
+        java.nio.file.Files.writeString(global, "  autoload -U compinit\n  compinit\n"); // Ubuntu's /etc/zsh/zshrc
+        assertThat(HookCommand.zshLoadsCompletion(zshrc, tmp, java.util.List.of(global))).isTrue();
+        java.nio.file.Files.writeString(zshrc, "skip_global_compinit=1\n");
+        assertThat(HookCommand.zshLoadsCompletion(zshrc, tmp, java.util.List.of(global))).isFalse();
+    }
 }

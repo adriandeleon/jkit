@@ -110,11 +110,13 @@ public final class Version implements Comparable<Version> {
         boolean fx = fxDot;
         List<String> unknown = new ArrayList<>();
         List<String> kept = new ArrayList<>();
-        for (String word : rest.isEmpty() ? new String[0] : rest.split("-")) {
+        // split on . too: SDKMAN's 21.0.5-zulu.fx is zulu and fx
+        for (String word : rest.isEmpty() ? new String[0] : rest.split("[-.]")) {
             String lower = word.toLowerCase(Locale.ROOT);
             String sdkman = SdkmanIds.vendorName(word);
-            if (isPreReleaseText(lower) || BUILD_LABEL.matcher(word).matches()
-                    || !word.isEmpty() && word.chars().allMatch(Character::isDigit)) {
+            if (word.isEmpty() || word.chars().allMatch(Character::isDigit)) {
+                continue; // a number after a word (-zulu-123) names nothing jkit can match: not kept
+            } else if (isPreReleaseText(lower) || BUILD_LABEL.matcher(word).matches()) {
                 kept.add(word);
             } else if (vendor == null && (sdkman != null || ToolVersionsIds.knownVendor(word))) {
                 vendor = sdkman != null ? sdkman : lower;

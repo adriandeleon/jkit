@@ -123,9 +123,13 @@ final class ToolchainsCommand implements Callable<Integer> {
         return 0;
     }
 
-    /** The installed JDKs (GraalVM ones included), in the order the build tools should try them. */
+    /**
+     * The installed JDKs (GraalVM ones included), in the order the build tools should try them:
+     * config.toml's default vendor first, not one shell's JKIT_JDK_VENDOR, since the files are the
+     * machine's (as the links in current/ are), and doctor in another shell would call them stale.
+     */
     static List<Installed> jdks(Context ctx) throws IOException {
-        return Toolchains.order(ctx.store.list(Tool.JDK), ctx.config.defaultVendor(Tool.JDK));
+        return Toolchains.order(ctx.store.list(Tool.JDK), CurrentLinks.fileConfig(ctx).defaultVendor(Tool.JDK));
     }
 
     /** Whether the file has jkit's entries and they list exactly the installed JDKs. */

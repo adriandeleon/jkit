@@ -504,9 +504,9 @@ installs and removals left; a work folder jkit can't tell is in use (see `store`
 `doctor`) is never removed and isn't listed, but named on stderr with its age. `cache` holds the
 cached version lists older than 30 days. `bytes` is the
 space freed (or, in a dry run, that would be). `changes` is empty in a dry run, which has `links`
-instead: each link in `~/.jkit/current/` that would change, `{ "link": …, "target": … }`, with
-`target` null for one that would go. A real run lists the links it changed in `changes` (`kind:
-link`). With `--links`, only the links are brought up to date: `builds`, `inUse`, `leftovers` and
+instead: each link in `~/.jkit/current/` that would change, as the changes a real run lists
+(`kind: link`, `action` `set` with the target as `value`, or `remove`). A toolchains file a real
+run would update is named in `notes`. With `--links`, only the links are brought up to date: `builds`, `inUse`, `leftovers` and
 `cache` are empty.
 
 ## `jkit toolchains [--maven] [--gradle] [--dry-run] [--remove] --json`

@@ -44,10 +44,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   keep them current and print each link they change; the first time, one line says the folder
   was made. `jkit doctor` warns about links that went out of date (a build folder deleted by
   hand), and **`jkit prune --links`** fixes only those, removing nothing (`prune --dry-run` lists
-  link changes too, and its `--json` has them as `links`). Links and files of your own in
-  `current/` are left alone: jkit only touches links with the names it gives that point into its
-  `tools/` (on Windows, with the home's real path too, for a profile behind a junction or on a
-  `subst` drive). The default vendor comes from `config.toml`, not `JKIT_JDK_VENDOR`: the links
+  link changes too, and its `--json` has them as `links`, shaped like a real run's `changes`).
+  Links and files of your own in `current/` are left alone: jkit only touches a link that points
+  into its `tools/` (on Windows, with the home's real path too, for a profile behind a junction
+  or on a `subst` drive) under a name it would give that build, so `21` or `21-temurin` for
+  21.0.8+9-temurin, and not a `21-stable` of your own. The default vendor comes from `config.toml`, not `JKIT_JDK_VENDOR`: the links
   are the machine's, so one shell's variable doesn't move them for the IDE. Early-access builds
   get none.
 - **`.sdkmanrc` reads Mandrel's and Liberica NIK's release ids**: `24.1.1.r23-mandrel` is Mandrel
@@ -89,7 +90,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   before your own `compinit`, and turned on zsh's whole completion system for anyone without one.
   jkit's completion now registers once your `compinit` has run, however late (zinit's turbo
   mode, zsh-defer). Without one there is none, as for every other command, and
-  `jkit hook --install` says how to turn it on.
+  `jkit hook --install` and `jkit doctor` say how to turn it on. They look for `compinit` in
+  `~/.zshrc` (comments don't count), in files it sources, and in a system zshrc that runs it
+  (Ubuntu's `/etc/zsh/zshrc`), so a user who has completion isn't told to add a second one.
 - **`jkit self-update` leaves package-managed installs alone**: a jkit from Nix or Scoop, or one in
   `/usr/bin` that dpkg and rpm don't own (pacman, apk, a copy by hand), is reported as `other`
   instead of being replaced in place. An `.rpm` install is recognised by the files the package
@@ -126,8 +129,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `--json` pins (`status`, `sync`, `pin`, `unpin`) have `exact`: true for an `.sdkmanrc` Maven,
   Gradle or sbt version, which matches that release only. The hint for one that isn't installed
   names that release (`jkit install gradle@8.10.0`), not a prefix that would pick a newer patch.
+- Early-access JDKs aren't listed in `~/.m2/toolchains.xml`: as `<version>28</version>`, first in
+  the file, a 28-ea would match a `[17,)` requirement ahead of the releases. The toolchains files
+  order JDKs by `config.toml`'s default vendor, not `JKIT_JDK_VENDOR`, as the links do, so a
+  command run from another shell no longer reorders them and makes doctor call them stale.
+- A JDK version foojay garbles (GraalVM Community's 25.0.4.1 listed as 25.4.4.1, whose second
+  number no release since Java 9 has) is skipped, rather than offered by `upgrade` as the newest.
+- A pinned early-access JDK that isn't installed gets the install hint (`jkit install
+  jdk@28-ea zulu`), not "there is no JDK 28 release yet".
+- `--json` given before a subcommand (`jkit config --json get jdk.vendor`) is now the
+  subcommand's, which printed text before.
 - `jkit` and `jkit --help` end with where to start (`jkit hook --install`, `jkit install jdk@21`,
-  `jkit status`) and the docs' address. `jkit --json exec …` says that exec has no `--json`.
+  `jkit status`) and the docs' address; subcommands' help doesn't. `jkit --json exec …` says
+  that exec has no `--json`.
 - `jkit status --json --json` works like `jkit --json status --json`. docs/json.md now says that new
   values of a field such as `status` or `installedWith` can appear without a `schemaVersion` bump.
 - Clearer messages: `jkit status` without the hook says how to load it, then how to run one

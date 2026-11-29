@@ -489,7 +489,10 @@ final class PruneCommand implements Callable<Integer> {
     private List<CurrentLinks.LinkChange> wouldLink(Context ctx, PrintStream say) throws IOException {
         List<CurrentLinks.LinkChange> changes = CurrentLinks.wouldChange(ctx);
         changes.forEach(c -> say.println(c.line()));
-        linkRows = changes.stream().map(c -> (Object) c.json()).toList();
+        // in the shape a real run's changes have (kind link, set or remove), so a reader handles both alike
+        Changes would = new Changes(ctx);
+        changes.forEach(c -> would.link(c.link(), c.target()));
+        linkRows = would.json();
         return changes;
     }
 

@@ -835,6 +835,16 @@ public final class FoojaySource {
         return javaVersion;
     }
 
+    /**
+     * Whether a JDK version can be real: from Java 9 on, the second number (JEP 322's interim
+     * release) has always been 0 (21.0.5, 25.0.1). foojay has listed GraalVM Community builds as
+     * 25.4.4.1, which would sort above every real 25 and become what upgrade installs. Mandrel's
+     * version carries its own release after a + and isn't affected.
+     */
+    static boolean plausible(String distribution, Version version) {
+        return version.part(0) < 9 || version.partCount() < 2 || version.part(1) == 0;
+    }
+
     private static final Pattern CORRETTO_FILE = Pattern.compile("amazon-corretto-([0-9]+(?:\\.[0-9]+)*)[-_].*");
 
     /**
@@ -880,6 +890,9 @@ public final class FoojaySource {
                     || !Json.text(n, "filename").matches("[A-Za-z0-9][A-Za-z0-9._+%-]{0,199}")
                     || !Set.of("tar.gz", "tgz", "zip").contains(Json.text(n, "archive_type"))) {
                 continue; // fields jkit can't safely use in a folder name, a file name or a request
+            }
+            if (!plausible(distribution, Version.parse(version))) {
+                continue; // a garbled java_version (graalvm-community 25.4.4.1 for 25.0.4.1): not a JDK release
             }
             Pkg pkg = new Pkg(Json.text(n, "id"), Vendor.fromFoojay(distribution),
                     n.path("major_version").asInt(), Version.parse(version),
