@@ -94,7 +94,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `jkit hook --install` and `jkit doctor` say how to turn it on. They look for `compinit` in
   `~/.zshrc` (comments don't count), in files it sources (also behind `[[ -f … ]] &&`), and in a
   system zshrc that runs it: Ubuntu's `/etc/zsh/zshrc` (unless `skip_global_compinit` is set in
-  `.zshenv`), but not Debian's, which runs it only on Ubuntu.
+  `~/.zshenv` or `$ZDOTDIR/.zshenv`, where it takes effect), but not Debian's, which runs it only
+  on Ubuntu.
 - **`jkit self-update` leaves package-managed installs alone**: a jkit from Nix or Scoop, or one in
   `/usr/bin` that dpkg and rpm don't own (pacman, apk, a copy by hand), is reported as `other`
   instead of being replaced in place. An `.rpm` install is recognised by the files the package
@@ -138,14 +139,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   command run from another shell no longer reorders them and makes doctor call them stale.
 - A JDK version foojay garbles (GraalVM Community's interim builds, listed as 25.4.4.1 for
   25.0.4.1: no release since Java 9 has a second number other than 0) is read from the build's
-  other fields or its file name instead, so `upgrade` no longer offers it as the newest 25 and
-  `jkit install graalvm` installs it as 25.0.4.1.
+  other fields or its file name instead, so `upgrade` no longer offers it as the newest 25.
+  GraalVM CE's early-access dev builds aren't read as releases. `install`, `upgrade` and `search`
+  agree on the newest build: a release's builds also take foojay's list of newest builds into
+  account (for GraalVM CE 25, foojay's answer by release has only an older build), and `search`
+  shows each vendor's newest rather than the one foojay lists last. A build already installed
+  under a garbled version (v0.6.0 installed GraalVM CE as 25.4.4.1) no longer counts as newer
+  than every real one: `jkit upgrade` installs the real newest, and `jkit doctor` points it out.
 - A pinned early-access JDK that isn't installed gets the install hint (`jkit install
   jdk@28-ea zulu`), not "there is no JDK 28 release yet".
 - `--json` given before a subcommand (`jkit config --json get jdk.vendor`) is now the
   subcommand's, which printed text before.
 - `jkit doctor` right after `jkit hook --install` says to open a new shell (or `eval` the hook in
-  this one), not to install the hook again. An empty home suggests `jkit install jdk@21`.
+  this one), not to install the hook again; when `~/.bash_profile` doesn't load `~/.bashrc`, it
+  says that login shells (ssh, macOS Terminal) won't have it and what to add. An empty home suggests `jkit install jdk@21`.
 - `jkit` and `jkit --help` end with where to start (`jkit hook --install`, `jkit install jdk@21`,
   `jkit status`) and the docs' address; subcommands' help doesn't. `jkit --json exec …` says
   that exec has no `--json`.

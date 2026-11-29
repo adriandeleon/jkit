@@ -117,6 +117,9 @@ class ToolSpecTest {
         assertThatThrownBy(() -> ToolSpec.parse("jdk@21-liberica-nik"))
                 .satisfies(e -> assertThat(((JkitException) e).hints()).containsExactly(
                         "the vendor goes after it, with a space: jdk@21 liberica-nik"));
+        assertThatThrownBy(() -> ToolSpec.parse("jdk@21-semeru-certified"))
+                .satisfies(e -> assertThat(((JkitException) e).hints()).containsExactly(
+                        "the vendor goes after it, with a space: jdk@21 semeru-certified"));
         assertThatThrownBy(() -> ToolSpec.parse("jdk@21.0.5-ea.1-zulu"))
                 .satisfies(e -> assertThat(((JkitException) e).hints()).containsExactly(
                         "the vendor goes after it, with a space: jdk@21.0.5-ea-1 zulu"));

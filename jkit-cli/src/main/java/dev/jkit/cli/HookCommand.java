@@ -148,8 +148,12 @@ final class HookCommand implements Callable<Integer> {
     /** {@link #zshLoadsCompletion(Path, Path)} with the system zshrc files and os-release given. */
     static boolean zshLoadsCompletion(Path zshrc, Path userHome, List<Path> globals, Path osRelease) {
         String text = readQuietly(zshrc).orElse("");
-        String zshenv = readQuietly(zshrc.resolveSibling(".zshenv")).orElse("");
-        boolean skipGlobal = uncommented(zshenv + "\n" + text).contains("skip_global_compinit");
+        // skip_global_compinit works only from a .zshenv, which zsh reads before the system zshrc:
+        // ~/.zshenv (where ZDOTDIR is usually set too) or $ZDOTDIR/.zshenv. In .zshrc it's too late
+        String zshenv = readQuietly(userHome.resolve(".zshenv")).orElse("") + "\n"
+                + (zshrc.getParent() != null && !zshrc.getParent().equals(userHome)
+                        ? readQuietly(zshrc.resolveSibling(".zshenv")).orElse("") : "");
+        boolean skipGlobal = uncommented(zshenv).contains("skip_global_compinit");
         for (Path global : globals) {
             String g = readQuietly(global).orElse("");
             if (!skipGlobal && loadsCompletion(g)) {
@@ -362,16 +366,30 @@ final class HookCommand implements Callable<Integer> {
 
     /** Login shells (macOS Terminal, ssh) read ~/.bash_profile, which may never load ~/.bashrc. */
     private static void bashLoginNote(Path userHome, Changes report) throws Exception {
+        String name = profileWithoutBashrc(userHome);
+        if (name != null) {
+            report.note("login shells read ~/" + name + ", which doesn't load ~/.bashrc; add to it:  "
+                    + "[ -f ~/.bashrc ] && . ~/.bashrc");
+        }
+    }
+
+    /**
+     * The login profile bash reads (the first of ~/.bash_profile, ~/.bash_login, ~/.profile that
+     * exists) when it doesn't load ~/.bashrc, so login shells (ssh, macOS Terminal) don't get the
+     * hook; null when it does, or there is none.
+     */
+    static String profileWithoutBashrc(Path userHome) {
         for (String name : List.of(".bash_profile", ".bash_login", ".profile")) {
             Path profile = userHome.resolve(name);
             if (Files.isRegularFile(profile)) {
-                if (!Files.readString(profile, charsetOf(profile)).contains(".bashrc")) {
-                    report.note("login shells read ~/" + name + ", which doesn't load ~/.bashrc; add to it:  "
-                            + "[ -f ~/.bashrc ] && . ~/.bashrc");
+                try {
+                    return Files.readString(profile, charsetOf(profile)).contains(".bashrc") ? null : name;
+                } catch (IOException e) {
+                    return null;
                 }
-                return; // bash reads only the first of these that exists
             }
         }
+        return null;
     }
 
     /**

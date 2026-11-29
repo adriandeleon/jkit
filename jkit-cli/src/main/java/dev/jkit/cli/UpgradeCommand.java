@@ -12,6 +12,7 @@ import dev.jkit.model.Vendor;
 import dev.jkit.model.Version;
 import dev.jkit.model.Visible;
 import dev.jkit.sources.Artifact;
+import dev.jkit.sources.FoojaySource;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.file.Files;
@@ -180,7 +181,11 @@ final class UpgradeCommand implements Callable<Integer> {
             Artifact artifact = resolve(ctx, line);
             lists.disk(); // the lists fetched so far go to the top level, not to this line's install
             row.put("to", artifact.version().raw());
-            if (artifact.version().compareTo(newest.version()) <= 0
+            // an install filed under a version foojay garbled (graalvm-ce 25.4.4.1, from v0.6.0)
+            // sorts above every real 25: it's older than any real build, not newer
+            boolean garbled = newest.vendor() != null
+                    && !FoojaySource.plausible(newest.vendor().foojayName(), newest.version());
+            if (!garbled && artifact.version().compareTo(newest.version()) <= 0
                     || ctx.store.contains(line.tool(), artifact.version(), artifact.vendor(), artifact.fx())) {
                 row.put("to", newest.version().raw());
                 row.put("status", "up-to-date");

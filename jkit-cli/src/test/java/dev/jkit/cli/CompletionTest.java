@@ -75,8 +75,11 @@ class CompletionTest {
         java.nio.file.Files.writeString(zshrc, "bindkey -e\n");
         java.nio.file.Files.writeString(global, "  autoload -U compinit\n  compinit\n"); // Ubuntu's /etc/zsh/zshrc
         assertThat(HookCommand.zshLoadsCompletion(zshrc, tmp, java.util.List.of(global), tmp.resolve("os-release"))).isTrue();
-        java.nio.file.Files.writeString(zshrc, "skip_global_compinit=1\n");
+        java.nio.file.Files.writeString(zshrc, "skip_global_compinit=1\n"); // too late in .zshrc: no effect
+        assertThat(HookCommand.zshLoadsCompletion(zshrc, tmp, java.util.List.of(global), tmp.resolve("os-release"))).isTrue();
+        java.nio.file.Files.writeString(tmp.resolve(".zshenv"), "skip_global_compinit=1\n");
         assertThat(HookCommand.zshLoadsCompletion(zshrc, tmp, java.util.List.of(global), tmp.resolve("os-release"))).isFalse();
+        java.nio.file.Files.delete(tmp.resolve(".zshenv"));
         // Debian's /etc/zsh/zshrc: compinit only where os-release says ubuntu; skip from .zshenv
         java.nio.file.Files.writeString(zshrc, "bindkey -e\n");
         java.nio.file.Files.writeString(global, "if (( ${${(@f)\"$(</etc/os-release)\"}[(I)ID*=*ubuntu]} )) &&\n"

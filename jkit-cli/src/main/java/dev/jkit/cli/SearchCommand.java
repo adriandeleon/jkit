@@ -612,7 +612,8 @@ final class SearchCommand implements Callable<Integer> {
                             List<Installed> installed, Map<String, Behind> behind) {
         TreeMap<String, Pkg> byVendor = new TreeMap<>();
         for (Pkg p : index) {
-            byVendor.put(p.vendor().name(), p);
+            // the newest per vendor, as install picks it, not whichever foojay happens to list last
+            byVendor.merge(p.vendor().name(), p, (a, b) -> b.version().compareTo(a.version()) > 0 ? b : a);
         }
         if (byVendor.isEmpty()) {
             noMatch(ctx, null, onlyPreReleases(() -> foojay.newestPerVendorAndMajor(ctx.platform, fx, true).stream()

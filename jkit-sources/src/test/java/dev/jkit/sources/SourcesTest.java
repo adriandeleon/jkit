@@ -466,6 +466,9 @@ class SourcesTest {
         // 25i6: foojay swapped the two fields, so java_version is the right one
         assertThat(FoojaySource.jdkVersion("graalvm_community", "25.0.5.1", "25.6.5.1",
                 "graalvm-community-jdk-25i6-25.0.5.1_linux-x64_bin.tar.gz")).isEqualTo("25.0.5.1");
+        // a dev build stays a pre-release or goes: never a release 25
+        assertThat(FoojaySource.jdkVersion("graalvm_community", "25.5.5-ea", "25",
+                "graalvm-community-java25-linux-amd64-dev.tar.gz")).isNull();
         // nothing plausible: the entry goes
         assertThat(FoojaySource.jdkVersion("graalvm_community", "25.4.4.1", "25.4.4.1", "graalvm-25i4.tar.gz")).isNull();
         assertThat(FoojaySource.jdkVersion("temurin", "21.0.5+11", "21.0.5", "OpenJDK21U-jdk_x64_linux.tar.gz"))
