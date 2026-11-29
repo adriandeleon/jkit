@@ -14,7 +14,7 @@ Aider, …) and CI. The rules an agent needs:
   from Node or Python it is a death by signal (`signal` `SIGINT`, a negative `returncode`), not
   exit code 130.
 - **`--json`** on `list`, `status`, `env`, `doctor`, `search`, `install`, `upgrade`, `use`, `reset`, `pin`,
-  `unpin`, `sync`, `remove`, `prune`, `config` and `self-update` prints exactly one JSON document on stdout, also on failure, with an `error.hints`
+  `unpin`, `sync`, `remove`, `prune`, `toolchains`, `config` and `self-update` prints exactly one JSON document on stdout, also on failure, with an `error.hints`
   list of commands to try. Shapes: [json.md](json.md).
 - **Exit codes** are stable: `0` ok, `1` failure, `2` bad arguments, `3` the version isn't
   installed. `jkit exec` passes the command's own exit code through, and exits `126` when the

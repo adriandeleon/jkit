@@ -302,10 +302,10 @@ public final class ProjectFile {
             if (Files.isRegularFile(hidden)) {
                 spec = withWarning(spec, hidden + ": ignored, " + JKIT_TOML + " in the same folder wins");
             }
-            return Optional.of(spec);
+            return Optional.of(shadowed(dir, spec, JKIT_TOML));
         }
         if (Files.isRegularFile(hidden)) {
-            return Optional.of(checked(readToml(hidden)));
+            return Optional.of(shadowed(dir, checked(readToml(hidden)), HIDDEN_TOML));
         }
         List<ProjectSpec> found = new ArrayList<>();
         for (String name : List.of(SDKMANRC, TOOL_VERSIONS, JAVA_VERSION)) {
@@ -354,6 +354,36 @@ public final class ProjectFile {
             files.addAll(spec.files());
         }
         return new ProjectSpec(files, tools, warnings, skipped, origins);
+    }
+
+    /**
+     * With a jkit.toml, the other formats in its folder aren't read at all: a pin of theirs that
+     * the toml doesn't repeat (.sdkmanrc's maven=3.9.9 next to a jkit.toml with only a jdk) would
+     * stop applying without a word. Each such pin gets a warning, with the command that keeps it.
+     */
+    private static ProjectSpec shadowed(Path dir, ProjectSpec spec, String toml) {
+        for (String name : List.of(SDKMANRC, TOOL_VERSIONS, JAVA_VERSION)) {
+            Path file = dir.resolve(name);
+            if (!Files.isRegularFile(file)) {
+                continue;
+            }
+            ProjectSpec other;
+            try {
+                other = read(file);
+            } catch (RuntimeException e) {
+                continue;
+            }
+            for (PinnedTool pin : other.tools().values()) {
+                if (!spec.tools().containsKey(pin.tool())) {
+                    String vendor = pin.vendor() == null ? "" : " " + pin.vendor().name();
+                    spec = withWarning(spec, file + ": not read, " + toml + " in the same folder decides; its "
+                            + pin.label() + " doesn't apply (to keep it: jkit pin " + pin.tool().id() + "@"
+                            + (pin.version() == null ? "latest" : pin.match()) + vendor + (pin.fx() ? " --fx" : "")
+                            + " --here)");
+                }
+            }
+        }
+        return spec;
     }
 
     private static ProjectSpec withWarning(ProjectSpec spec, String warning) {

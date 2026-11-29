@@ -132,6 +132,17 @@ class ToolStatesTest {
     }
 
     @Test
+    void aJdkFiledUnderAGarbledVersionComesAfterEveryRealOne() throws IOException {
+        // v0.6.0 installed GraalVM CE 25.0.4.1 as 25.4.4.1, from foojay's data
+        Path garbled = install("jdk", "25.4.4.1", "graalvm_community", false);
+        Path real = install("jdk", "25.0.2", "graalvm_community", false);
+        assertThat(store.list(Tool.JDK)).extracting(Installed::home).containsSubsequence(real, garbled);
+        assertThat(ToolStates.resolve(store, new Config("temurin", "graalvm-ce"),
+                new PinnedTool(Tool.JDK, "25", Vendor.of("graalvm-ce"), false))).hasValueSatisfying(
+                        i -> assertThat(i.home()).isEqualTo(real));
+    }
+
+    @Test
     void aReleasePinNeverPicksAnEarlyAccessBuild() throws IOException {
         install("jdk", "25-ea+30", "temurin", false);
         assertThat(ToolStates.resolve(store, new Config("temurin", "graalvm-ce"), new PinnedTool(Tool.JDK, "25", null, false))).isEmpty();

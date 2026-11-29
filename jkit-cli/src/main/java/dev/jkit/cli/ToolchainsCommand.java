@@ -96,7 +96,9 @@ final class ToolchainsCommand implements Callable<Integer> {
             }
         }
         if (jdks.isEmpty() && op != Op.REMOVE) {
-            say.println("no JDK installed yet; jkit adds each one you install: jkit install jdk");
+            // only a file jkit writes (--maven, --gradle) gets the JDKs installed from then on
+            say.println(op == Op.WRITE ? "no JDK installed yet; jkit adds each one you install: jkit install jdk"
+                    : "no JDK installed yet: jkit install jdk");
         }
         report.print(say);
         if (json.json) {

@@ -79,7 +79,7 @@ public final class Version implements Comparable<Version> {
      * or words jkit can't place ({@code 21-foo}). {@code base} is the version alone; {@code vendor} is
      * jkit's name for it, or null when no word names one.
      */
-    public record Stray(String base, String vendor, boolean fx, String words) { }
+    public record Stray(String base, String vendor, boolean fx, String words, List<String> unknown) { }
 
     /** Build labels that are part of a version as Java prints it: {@code 1.8.0_472-b08}, {@code 21-LTS}. */
     private static final Pattern BUILD_LABEL = Pattern.compile("b\\d+|lts|ga", Pattern.CASE_INSENSITIVE);
@@ -157,7 +157,7 @@ public final class Version implements Comparable<Version> {
             return null;
         }
         String version = number + (kept.isEmpty() ? "" : "-" + String.join("-", kept));
-        return new Stray(version, vendor, fx, core.substring(number.length()));
+        return new Stray(version, vendor, fx, core.substring(number.length()), List.copyOf(unknown));
     }
 
     /** Whether {@code text} asks for a CRaC build ({@code 17.0.13-crac}, {@code 17.0.13.crac}), which jkit doesn't install. */
@@ -207,6 +207,17 @@ public final class Version implements Comparable<Version> {
             }
         }
         return out.stream().mapToInt(Integer::intValue).toArray();
+    }
+
+    /**
+     * Whether this can be a real JDK version from {@code distribution} (foojay's name): from Java
+     * 9 on, the second number (JEP 322's interim release) has always been 0 (21.0.5, 25.0.1).
+     * foojay has listed GraalVM Community builds as 25.4.4.1. Gluon's GraalVM builds are numbered
+     * by their own releases (21.2, 22.1.0.1) and count as they are; Mandrel's carry theirs after
+     * a + and aren't affected.
+     */
+    public boolean plausibleJdk(String distribution) {
+        return "gluon_graalvm".equals(distribution) || part(0) < 9 || partCount() < 2 || part(1) == 0;
     }
 
     public String raw() { return raw; }

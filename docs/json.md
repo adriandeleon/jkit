@@ -317,7 +317,7 @@ without `--install` or `--uninstall` (`hook`'s edit your shell's startup file an
 ## `jkit install <tool>@<version> [vendor] [--dry-run] --json`
 
 ```json
-{ "schemaVersion": 1, "status": "installed", "verified": true, "signedBy": "Adoptium", "behind": null,
+{ "schemaVersion": 1, "status": "installed", "dryRun": false, "verified": true, "signedBy": "Adoptium", "behind": null,
   "installed": { "...": "the install object" },
   "changes": [ { "kind": "folder", "name": "…/tools/jdk/21.0.9+10-temurin", "action": "create", "value": null } ],
   "notes": [ "signature checked: signed by Adoptium (key 843C48A565F8F04B)" ] }
@@ -364,7 +364,7 @@ check (it is only fetched then), and `checksumAlgorithm` is null when there is n
       "from": "21.0.5+11", "to": "21.0.9+10", "status": "available" }
   ],
   "changes": [ { "kind": "file", "name": "/home/me/.jkit/index/3f9a….cache", "action": "update",
-                 "value": "https://api.foojay.io/disco/v3.0/packages?version=21&…" } ]
+                 "value": "https://api.foojay.io/disco/v3.0/packages?jdk_version=21&…" } ]
 }
 ```
 

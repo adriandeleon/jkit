@@ -54,6 +54,9 @@ graalvm = { version = "25", vendor = "graalvm-ce" }
   version, a decimal, an unknown SDKMAN suffix, …); an unknown tool or key only warns.
 
 `.jkit.toml` works too, for those who want it hidden; `jkit.toml` wins when both are there.
+A folder with a `jkit.toml` (or `.jkit.toml`) is read from that file alone: its `.sdkmanrc`,
+`.tool-versions` and `.java-version` aren't read, and jkit warns about each of their pins the
+`jkit.toml` doesn't repeat, with the `jkit pin … --here` that keeps it.
 
 ## Other files jkit reads
 

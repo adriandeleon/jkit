@@ -64,7 +64,10 @@ public record ToolSpec(Tool tool, String version) {
             // JavaFX would be dropped unseen
             String how = tool.id() + "@" + stray.base() + (stray.vendor() == null ? "" : " " + stray.vendor())
                     + (stray.fx() ? " --fx" : "");
-            throw new JkitException("'" + text.trim() + "': '" + stray.words() + "' isn't part of a version",
+            String unknownNote = stray.vendor() != null && !stray.unknown().isEmpty()
+                    ? " (jkit knows no " + stray.vendor() + "-" + String.join("-", stray.unknown())
+                            + "; jkit search jdk lists the vendors)" : "";
+            throw new JkitException("'" + text.trim() + "': '" + stray.words() + "' isn't part of a version" + unknownNote,
                     stray.fx() ? (stray.vendor() != null ? "the vendor and --fx go after it: " : "--fx goes after it: ") + how
                             : stray.vendor() != null ? "the vendor goes after it, with a space: " + how
                             : "e.g. " + how + ", or " + how + " zulu (the vendor goes after it, with a space)");

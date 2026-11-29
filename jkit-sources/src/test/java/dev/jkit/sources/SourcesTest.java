@@ -243,6 +243,27 @@ class SourcesTest {
     }
 
     @Test
+    void buildsSharingAFileNameAreAllKeptUnlessAVersionWasRecovered() throws IOException {
+        // Trava names every 11.0.x build the same; GraalVM CE 25i4 is listed twice, once with the
+        // fields swapped: one version for it, the one its file name has, whatever the order
+        String t7 = build("t7", "trava", 11, "11.0.7", "11.0.7", "java11-openjdk-dcevm-linux.tar.gz");
+        String t9 = build("t9", "trava", 11, "11.0.9", "11.0.9", "java11-openjdk-dcevm-linux.tar.gz");
+        String g1 = build("g1", "graalvm_community", 25, "25.0.4.1", "25.4.4.1.1",
+                "graalvm-community-jdk-25i4-25.0.4.1.1_linux-x64_bin.tar.gz");
+        String g2 = build("g2", "graalvm_community", 25, "25.4.4.1", "25.0.4.1.1",
+                "graalvm-community-jdk-25i4-25.0.4.1.1_linux-x64_bin.tar.gz");
+        for (List<String> order : List.of(List.of(t7, t9, g1, g2), List.of(t9, t7, g2, g1))) {
+            FoojaySource foojay = new FoojaySource(fake(Map.of("latest=available",
+                    "{\"result\":[" + String.join(",", order) + "]}")), FoojaySource.DEFAULT_BASE);
+            List<Pkg> pkgs = foojay.newestPerVendorAndMajor(Platform.LINUX_X64, false);
+            assertThat(pkgs).filteredOn(p -> p.vendor().name().equals("trava")).extracting(p -> p.version().raw())
+                    .containsExactlyInAnyOrder("11.0.7", "11.0.9");
+            assertThat(pkgs).filteredOn(p -> p.vendor().name().equals("graalvm-ce")).extracting(p -> p.version().raw())
+                    .containsExactly("25.0.4.1.1");
+        }
+    }
+
+    @Test
     void mandrelBuildsOfOneFeatureReleaseAreToldApartByMandrelsOwnRelease() throws IOException {
         // foojay gives every Mandrel build for Java 21 the java_version "21"
         String builds = "{\"result\":[" + String.join(",",
@@ -460,7 +481,7 @@ class SourcesTest {
     void aGarbledJavaVersionIsReadFromTheOtherFields() {
         // GraalVM CE 25i4 as foojay lists it: the interim in java_version, the JDK's in the others
         assertThat(FoojaySource.jdkVersion("graalvm_community", "25.4.4.1", "25.0.4.1",
-                "graalvm-community-jdk-25i4-25.0.4.1.1_linux-x64_bin.tar.gz")).isEqualTo("25.0.4.1");
+                "graalvm-community-jdk-25i4-25.0.4.1.1_linux-x64_bin.tar.gz")).isEqualTo("25.0.4.1.1"); // the file name: the same in every entry
         assertThat(FoojaySource.jdkVersion("graalvm_community", "25.4.4.1", "",
                 "graalvm-community-jdk-25i4-25.0.4.1.1_linux-x64_bin.tar.gz")).isEqualTo("25.0.4.1.1");
         // 25i6: foojay swapped the two fields, so java_version is the right one

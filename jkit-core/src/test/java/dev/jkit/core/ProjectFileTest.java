@@ -427,6 +427,16 @@ class ProjectFileTest {
     }
 
     @Test
+    void aJkitTomlSaysWhichPinsOfTheOtherFilesItHides() throws IOException {
+        Path sdkmanrc = write("home/s/.sdkmanrc", "java=21.0.5-tem\nmaven=3.9.9\n");
+        write("home/s/jkit.toml", "[tools]\njdk = \"21\"\n");
+        ProjectSpec spec = find("home/s");
+        assertThat(spec.tools()).containsOnlyKeys(Tool.JDK);
+        assertThat(spec.warnings()).singleElement().asString().startsWith(sdkmanrc + ": not read, jkit.toml")
+                .contains("maven 3.9.9 doesn't apply").contains("jkit pin maven@3.9.9 --here");
+    }
+
+    @Test
     void aJavaVersionFileTakesToolVersionsNames() throws IOException {
         write("home/m/.java-version", "temurin-21\n");
         assertThat(find("home/m").get(Tool.JDK)).isEqualTo(new PinnedTool(Tool.JDK, "21", Vendor.of("temurin"), false));
