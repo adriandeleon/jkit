@@ -285,7 +285,7 @@ jobs:
             echo "::warning::jkit search jdk failed (network?)"
           fi
           # the native binary needs reflection metadata the JVM tests don't exercise: JSON and the read-only commands
-          for cmd in "list --json" "status --json" "env --json --no-project" "doctor --json" "config --json" \
+          for cmd in "list --json" "status --json" "env --json --no-project" "doctor --json" "config --json" "toolchains --json" \
                      "prune --dry-run --json"; do
             doc=$("$jkit" $cmd) || { echo "::error::jkit $cmd failed"; exit 1; }
             printf '%s' "$doc" | "$python" -c 'import json,sys; d=json.load(sys.stdin); assert d["schemaVersion"] == 1' \

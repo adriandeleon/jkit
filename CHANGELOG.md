@@ -8,6 +8,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`jkit toolchains`: Gradle and Maven toolchains see jkit's JDKs.** `jkit toolchains --maven`
+  lists every installed JDK in `~/.m2/toolchains.xml`, between two marker comments, and
+  `jkit toolchains --gradle` puts their folders in `org.gradle.java.installations.paths` in
+  `~/.gradle/gradle.properties` (or `$GRADLE_USER_HOME`). Entries and paths of your own stay as
+  they are. From then on `install`, `upgrade`, `remove`, `prune` and `sync` keep those entries
+  current, so no folder name goes stale after an upgrade, and say so with the file they updated.
+  Without a flag, `jkit toolchains` only shows whether each file is current; `--dry-run` shows
+  what would change, `--remove` takes jkit's entries out again, and `jkit doctor` warns about a
+  file that lists JDKs that are gone.
+
 ## [0.6.0] - 2026-11-27
 
 ### Added

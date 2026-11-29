@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.jkit.cli.DoctorCommand.Finding;
 import dev.jkit.cli.DoctorCommand.Level;
+import dev.jkit.core.Toolchains;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.PrintStream;
@@ -124,6 +125,28 @@ class DoctorTest {
         Finding typo = run().stream().filter(f -> f.level() == Level.WARN).findFirst().orElseThrow();
         assertThat(typo.message()).isEqualTo("JKIT_OFFLINE is set, but jkit reads JKIT_NETWORK_OFFLINE (it ignores JKIT_OFFLINE)");
         assertThat(typo.fix()).isEqualTo("set JKIT_NETWORK_OFFLINE=1 for offline mode, and unset JKIT_OFFLINE");
+    }
+
+    @Test
+    void toolchainsFilesWithJkitsEntriesAreChecked() throws Exception {
+        assertThat(of(run(), "toolchains")).isEmpty(); // no ~/.m2 or ~/.gradle: nothing to say
+        Path maven = tmp.resolve("user/.m2/toolchains.xml");
+        Toolchains.Plan plan = Toolchains.plan(Toolchains.BuildTool.MAVEN, maven, ToolchainsCommand.jdks(Context.lenient(env, System.out)),
+                home.resolve("tools/jdk"), Toolchains.Op.WRITE);
+        Toolchains.apply(plan);
+        assertThat(only(run(), "toolchains").message()).isEqualTo(Changes.tilde(maven.toString()) + " lists jkit's 1 JDK");
+
+        install("jdk", "17.0.17+10-zulu", "version=17.0.17+10\nvendor=zulu\n");
+        Finding stale = only(run(), "toolchains");
+        assertThat(stale.level()).isEqualTo(Level.WARN);
+        assertThat(stale.message()).endsWith("lists jkit's JDKs, but not the ones installed now");
+        assertThat(stale.fix()).isEqualTo("jkit toolchains --maven");
+        assertThat(Files.readString(maven)).doesNotContain("17.0.17"); // doctor changes nothing
+
+        Path gradle = tmp.resolve("user/.gradle/gradle.properties");
+        Files.createDirectories(gradle.getParent());
+        Files.writeString(gradle, "org.gradle.daemon=true\n");
+        assertThat(of(run(), "toolchains")).hasSize(1); // not jkit's: silent
     }
 
     @Test

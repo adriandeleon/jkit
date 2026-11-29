@@ -8,7 +8,7 @@ program can read stdout whole and show stderr lines as progress.
 see [Editora's jkit docs](https://editora-project.dev/docs/build-tools/#jkit).
 
 Commands with `--json`: `list`, `status`, `env`, `doctor`, `search`, `install`, `upgrade`, `use`,
-`reset`, `pin`, `unpin`, `sync`, `remove`, `prune`, `config` and `self-update`. (`hook` only makes
+`reset`, `pin`, `unpin`, `sync`, `remove`, `prune`, `toolchains`, `config` and `self-update`. (`hook` only makes
 sense in a shell; `exec`'s stdout belongs to the command it runs.) For agents and scripts, see also [agents.md](agents.md). `--help` and `--version` with `--json`
 print `{"schemaVersion": 1, "help": "<usage text>"}` (or `"version"`).
 
@@ -217,8 +217,9 @@ Exit code 1 when any check has level `fail`, 0 otherwise; the document is printe
 - `level` is `ok`, `info`, `warn` or `fail`; `fix` is null when there is nothing to do.
 - A check can report several lines (one per broken link, say). The ids are stable:
   `home`, `hook`, `binary`, `config`, `links`, `outside-vars`, `path-order`, `user-env`, `store`,
-  `temp-files` (only when there are some), `project`, `index`, `java-runs`, and `network` (only
-  with `--network`).
+  `temp-files` (only when there are some), `toolchains` (only for toolchains files with jkit's
+  entries, or entries of your own pointing at jkit's JDKs), `project`, `index`, `java-runs`, and
+  `network` (only with `--network`).
 - On a file system that keeps no locks (some NFS mounts), jkit can't tell whether a work folder in
   `tmp/` belongs to an install running right now. `store` then names each such folder with its
   age, as `info`, or as `warn` once it is a day old and probably left over.
@@ -479,6 +480,26 @@ installs and removals left; a work folder jkit can't tell is in use (see `store`
 `doctor`) is never removed and isn't listed, but named on stderr with its age. `cache` holds the
 cached version lists older than 30 days. `bytes` is the
 space freed (or, in a dry run, that would be). `changes` is empty in a dry run.
+
+## `jkit toolchains [--maven] [--gradle] [--dry-run] [--remove] --json`
+
+```json
+{ "schemaVersion": 1, "dryRun": false, "op": "write",
+  "jdks": [ { "...": "the install object" } ],
+  "files": [ { "buildTool": "maven", "file": "/home/me/.m2/toolchains.xml", "exists": true,
+               "managed": false, "current": false, "action": "update", "warnings": [] } ],
+  "changes": [ { "kind": "file", "name": "/home/me/.m2/toolchains.xml", "action": "update", "value": null } ],
+  "notes": [] }
+```
+
+`op` is `show` (no `--maven` or `--gradle`: every file is listed and nothing is written), `write`
+or `remove`. `jdks` are the installed JDKs in the order the files list them. Per file, `managed`
+and `current` describe it as it was: whether it had jkit's entries, and whether they listed exactly
+`jdks`. `action` is `create`, `update`, `remove` or `none` (in a dry run, what would be done).
+`warnings` are about entries of your own that point at a jkit JDK.
+
+`install`, `upgrade`, `remove`, `prune` and `sync` report a toolchains file they updated in their
+own `changes`, as a `file` `update`.
 
 ## `jkit self-update [--check] --json`
 

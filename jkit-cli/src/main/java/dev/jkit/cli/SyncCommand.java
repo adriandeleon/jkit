@@ -93,6 +93,7 @@ final class SyncCommand implements Callable<Integer> {
                 step = sync(ctx, pin, s.pinInstall(), report);
             } catch (Exception e) {
                 // what earlier pins installed stays installed: say so before the error
+                refreshToolchains(ctx, steps, report);
                 report.disk();
                 report.print(say);
                 throw new PartialFailure(Errors.describe(e), report.json());
@@ -106,6 +107,7 @@ final class SyncCommand implements Callable<Integer> {
                 default -> "installed " + step.label();
             });
         }
+        refreshToolchains(ctx, steps, report);
         report.disk();
         if (!dryRun) {
             ProjectShell.apply(ctx, cwd, report);
@@ -127,6 +129,20 @@ final class SyncCommand implements Callable<Integer> {
             ctx.out.println(JsonOut.write(doc));
         }
         return 0;
+    }
+
+    /** Updates the toolchains files with jkit's entries if a JDK was installed (or, dry, would be). */
+    private void refreshToolchains(Context ctx, List<Step> steps, Changes report) {
+        boolean jdk = steps.stream().anyMatch(s -> s.pin().tool().storeTool() == Tool.JDK
+                && (s.status().equals("installed") || s.status().equals("would-install")));
+        if (!jdk) {
+            return;
+        }
+        if (dryRun) {
+            ToolchainsCommand.wouldRefresh(ctx, report);
+        } else {
+            ToolchainsCommand.refresh(ctx, report);
+        }
     }
 
     /** Installs {@code pin} unless {@code have} already satisfies it; the download comes from the pin's vendor, else the default. */
