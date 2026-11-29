@@ -53,6 +53,26 @@ final class CurrentLinks {
         }
     }
 
+    /**
+     * Whether {@code name} is one jkit would give a link to {@code target}'s build: 21 or
+     * 21-temurin for 21.0.8+9-temurin, 3.9 for 3.9.9. A user's 21-stable to the same build isn't,
+     * and stays theirs. Read from the folder's name, so a link whose build was deleted by hand
+     * still counts and is cleaned up.
+     */
+    static boolean fits(String name, Path target) {
+        Path file = target.getFileName();
+        if (file == null) {
+            return false;
+        }
+        String folder = file.toString();
+        int dash = name.indexOf('-');
+        String release = dash < 0 ? name : name.substring(0, dash);
+        String rest = dash < 0 ? "" : name.substring(dash);
+        boolean sameRelease = folder.startsWith(release) && (folder.length() == release.length()
+                || ".+-".indexOf(folder.charAt(release.length())) >= 0);
+        return sameRelease && (rest.isEmpty() || folder.endsWith(rest));
+    }
+
     /** The names jkit gives its links: 21, 21-zulu, 21-zulu-fx; 3.9 for Maven and Gradle; 1 for sbt. */
     static boolean jkitsName(Tool tool, String name) {
         return switch (tool) {
@@ -136,7 +156,7 @@ final class CurrentLinks {
                     Path target = ctx.os.readLink(child);
                     // jkit's: a name it gives (not the user's own "stable"), pointing into tools/
                     // (not at /usr/lib/jvm)
-                    if (target != null && jkitsName(tool, name) && underTools(ctx, target)) {
+                    if (target != null && jkitsName(tool, name) && fits(name, target) && underTools(ctx, target)) {
                         have.put(name, target);
                         theirs.remove(name);
                     }

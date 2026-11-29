@@ -5,6 +5,7 @@ import dev.jkit.core.Installed;
 import dev.jkit.core.ToolState;
 import dev.jkit.core.ToolState.Source;
 import dev.jkit.core.ToolStates;
+import dev.jkit.model.JkitException;
 import dev.jkit.model.Platform;
 import dev.jkit.model.ProjectSpec;
 import dev.jkit.model.Tool;
@@ -33,6 +34,19 @@ final class DoctorShellChecks {
                 return;
             }
             r.ok("shell hook loaded (" + shell + ")");
+            if (shell.equals("zsh")) {
+                try {
+                    Path home = HookCommand.userHome(r.ctx);
+                    Path zshrc = Path.of(r.ctx.env.getOrDefault("ZDOTDIR", home.toString())).resolve(".zshrc");
+                    if (!HookCommand.zshLoadsCompletion(zshrc, home)) {
+                        // the hook waits for compinit and never runs it: say why tab does nothing
+                        r.info("zsh has no completion system on (no compinit found in " + r.tilde(zshrc)
+                                + "), so jkit's tab completion doesn't load; to have it: autoload -Uz compinit && compinit");
+                    }
+                } catch (JkitException noHome) {
+                    // nothing to look at
+                }
+            }
             return;
         }
         String name = Path.of(r.ctx.env.getOrDefault("SHELL", "bash")).getFileName().toString();

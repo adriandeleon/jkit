@@ -25,13 +25,6 @@ import picocli.CommandLine.Command;
         scope = CommandLine.ScopeType.INHERIT, // --help and --version on every subcommand too
         versionProvider = VersionProvider.class,
         description = "Installs and switches JDKs, Maven, Gradle and sbt.",
-        footer = {"",
-                "Start here:",
-                "  jkit hook --install      once: lets jkit use change your shell",
-                "  jkit install jdk@21      then, in a new shell; the first JDK is the default",
-                "  jkit status              what's active here, and why",
-                "",
-                "jkit <command> --help for each command; docs: https://jkit-project.dev"},
         subcommands = {
             SearchCommand.class,
             InstallCommand.class,
@@ -247,9 +240,22 @@ public final class Main implements Runnable {
         return cli.execute(args);
     }
 
+    /**
+     * The end of {@code jkit --help}: where to start. Set on jkit's own spec, not in its @Command,
+     * whose INHERIT scope would put it under every subcommand's help too.
+     */
+    static final String[] FOOTER = {"",
+            "Start here:",
+            "  jkit hook --install      once: lets jkit use change your shell",
+            "  jkit install jdk@21      then, in a new shell; the first JDK is the default",
+            "  jkit status              what's active here, and why",
+            "",
+            "jkit <command> --help for each command; docs: https://jkit-project.dev"};
+
     /** jkit's command line, as {@link #run} parses it. */
     static CommandLine newCommandLine() {
         CommandLine cli = new CommandLine(new Main());
+        cli.getCommandSpec().usageMessage().footer(FOOTER);
         // No colors: SafeOutput would print picocli's escape codes as text.
         cli.setColorScheme(CommandLine.Help.defaultColorScheme(CommandLine.Help.Ansi.OFF));
         // An @file is an argument like any other: jkit exec -- java @argfile hands it to java,
@@ -259,41 +265,20 @@ public final class Main implements Runnable {
     }
 
     /**
-     * {@code jkit --json status} as {@code jkit status --json}: --json is an option of each
-     * command, so one typed before the command moves to the end of jkit's own arguments (before
-     * the -- of jkit exec).
+     * {@code --json} wherever it is among jkit's own words ({@code jkit --json status}, {@code jkit
+     * config --json get jdk.vendor}, {@code status --json --json}) as one {@code --json} at their
+     * end, where the command that runs has it: --json is an option of each command, and picocli
+     * would give one typed before a subcommand to its parent. Words after exec's -- stay as typed.
      */
     static String[] jsonAfterCommand(String[] args) {
         List<String> all = Arrays.asList(args);
         int end = all.contains("--") ? all.indexOf("--") : all.size();
-        int first = all.indexOf(JsonOut.FLAG);
-        boolean beforeCommand = first >= 0 && first < end
-                && all.subList(0, first).stream().allMatch(a -> a.startsWith("-"));
-        if (!beforeCommand) {
-            // status --json --json: once, as jkit --json status --json is
-            List<String> out = new ArrayList<>();
-            for (int i = 0; i < end; i++) {
-                if (!all.get(i).equals(JsonOut.FLAG) || !out.contains(JsonOut.FLAG)) {
-                    out.add(all.get(i));
-                }
-            }
-            out.addAll(all.subList(end, all.size()));
-            return out.toArray(String[]::new);
+        List<String> own = all.subList(0, end);
+        if (!own.contains(JsonOut.FLAG)) {
+            return args;
         }
-        // every --json before the command goes; one is added unless the command has its own
-        int command = first;
-        while (command < end && all.get(command).startsWith("-")) {
-            command++;
-        }
-        List<String> out = new ArrayList<>();
-        for (int i = 0; i < end; i++) {
-            if (i >= command || !all.get(i).equals(JsonOut.FLAG)) {
-                out.add(all.get(i));
-            }
-        }
-        if (!all.subList(command, end).contains(JsonOut.FLAG)) {
-            out.add(JsonOut.FLAG);
-        }
+        List<String> out = new ArrayList<>(own.stream().filter(a -> !a.equals(JsonOut.FLAG)).toList());
+        out.add(JsonOut.FLAG);
         out.addAll(all.subList(end, all.size()));
         return out.toArray(String[]::new);
     }

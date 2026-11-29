@@ -20,6 +20,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.concurrent.Callable;
 import picocli.CommandLine;
 import picocli.CommandLine.ArgGroup;
@@ -118,11 +120,64 @@ final class HookCommand implements Callable<Integer> {
     }
 
     /**
-     * Whether a ~/.zshrc turns on zsh's completion system: its own compinit, or a framework that
-     * runs it (oh-my-zsh, prezto, zinit, zim, antidote, antigen, zgenom).
+     * Whether a zsh startup file's own lines turn on zsh's completion system: compinit, or a
+     * framework that runs it (oh-my-zsh, prezto, zinit, zim, antidote, antigen, zgenom). Comments
+     * don't count.
      */
     static boolean loadsCompletion(String zshrc) {
-        return zshrc.matches("(?s).*\\b(compinit|zicompinit|oh-my-zsh|zprezto|zinit|zimfw|antidote|antigen|zgenom|znap)\\b.*");
+        return zshrc.lines().map(l -> l.replaceFirst("(^|\\s)#.*$", ""))
+                .anyMatch(l -> l.matches(".*\\b(compinit|zicompinit|oh-my-zsh|zprezto|zinit|zimfw|antidote|antigen|zgenom|znap)\\b.*"));
+    }
+
+    private static final Pattern SOURCED = Pattern.compile("^\\s*(?:source|\\.)\\s+[\"']?([^\\s\"';]+)");
+
+    /**
+     * Whether zsh starts with its completion system on: the system zshrc that runs compinit for
+     * everyone (Ubuntu's /etc/zsh/zshrc, unless skip_global_compinit), the user's ~/.zshrc, or a
+     * file ~/.zshrc sources (Manjaro's and grml's configs, a ~/.zsh/completion.zsh). Only one level
+     * of sourcing is followed, and variables other than ~ and $HOME aren't; unclear is "yes", so
+     * the note isn't wrong in the other direction.
+     */
+    static boolean zshLoadsCompletion(Path zshrc, Path userHome) {
+        return zshLoadsCompletion(zshrc, userHome, List.of(Path.of("/etc/zsh/zshrc"), Path.of("/etc/zshrc")));
+    }
+
+    /** {@link #zshLoadsCompletion(Path, Path)} with the system zshrc files given. */
+    static boolean zshLoadsCompletion(Path zshrc, Path userHome, List<Path> globals) {
+        for (Path global : globals) {
+            if (readQuietly(global).map(HookCommand::loadsCompletion).orElse(false)) {
+                String user = readQuietly(zshrc).orElse("");
+                if (!user.contains("skip_global_compinit")) {
+                    return true;
+                }
+            }
+        }
+        String text = readQuietly(zshrc).orElse("");
+        if (loadsCompletion(text)) {
+            return true;
+        }
+        for (String line : text.lines().toList()) {
+            Matcher m = SOURCED.matcher(line);
+            if (m.find()) {
+                String file = m.group(1).replaceFirst("^(~|\\$HOME|\\$\\{HOME\\})(?=/)", Matcher.quoteReplacement(userHome.toString()));
+                if (file.contains("$")) {
+                    return true; // can't tell where it points: don't claim there's no compinit
+                }
+                Path sourced = userHome.resolve(file);
+                if (readQuietly(sourced).map(HookCommand::loadsCompletion).orElse(false)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static java.util.Optional<String> readQuietly(Path file) {
+        try {
+            return Files.isRegularFile(file) ? java.util.Optional.of(Files.readString(file)) : java.util.Optional.empty();
+        } catch (IOException | RuntimeException e) {
+            return java.util.Optional.empty();
+        }
     }
 
     static Path userHome(Context ctx) {
@@ -201,7 +256,7 @@ final class HookCommand implements Callable<Integer> {
             if (shell.equals("bash")) {
                 bashLoginNote(userHome, report);
             }
-            if (shell.equals("zsh") && !loadsCompletion(written)) {
+            if (shell.equals("zsh") && !zshLoadsCompletion(file, userHome)) {
                 // jkit doesn't turn zsh's completion system on behind the user's back
                 report.note("tab completion needs zsh's completion system, which " + shown + " doesn't seem to load;"
                         + " to have it, add anywhere in it: autoload -Uz compinit && compinit");

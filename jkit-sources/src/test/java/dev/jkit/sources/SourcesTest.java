@@ -447,6 +447,15 @@ class SourcesTest {
     }
 
     @Test
+    void aJdkVersionWithAnInterimNumberIsNotReal() {
+        // foojay has listed graalvm-community-jdk-25.0.4.1.1 as 25.4.4.1
+        assertThat(FoojaySource.plausible("graalvm_community", dev.jkit.model.Version.parse("25.4.4.1"))).isFalse();
+        assertThat(FoojaySource.plausible("graalvm_community", dev.jkit.model.Version.parse("25.0.2+10"))).isTrue();
+        assertThat(FoojaySource.plausible("zulu", dev.jkit.model.Version.parse("8.0.432"))).isTrue();
+        assertThat(FoojaySource.plausible("mandrel", dev.jkit.model.Version.parse("21+23.1.8"))).isTrue();
+    }
+
+    @Test
     void noMatchNamesOnlyVendorsThatHaveTheVersion() {
         String index = "{\"result\":[" + String.join(",",
                 pkg("t", "temurin", 21, "21.0.5+11", "glibc", ""),

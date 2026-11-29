@@ -79,6 +79,13 @@ class ToolchainsTest {
     }
 
     @Test
+    void anEarlyAccessJdkIsNotListedForMaven() {
+        // <version>28</version> would match [17,) ahead of the releases
+        String text = MavenToolchains.update(FILE, null, List.of(jdk("28-ea+5", "temurin", false), T21, Z17));
+        assertThat(text).contains(block("  ", T21, Z17)).doesNotContain("28-ea").doesNotContain("<version>28<");
+    }
+
+    @Test
     void theBlockGoesBeforeTheClosingTagAndTheUsersEntriesStay() {
         String mine = "<?xml version=\"1.0\"?>\n<!-- mine -->\n<toolchains>\n    <toolchain>\n        <type>jdk</type>\n"
                 + "        <configuration><jdkHome>/opt/jdk8</jdkHome></configuration>\n    </toolchain>\n</toolchains>\n";

@@ -109,9 +109,12 @@ class PruneTest {
         cmd.run(Context.forEnv(env, new PrintStream(out, true, StandardCharsets.UTF_8),
                 new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8)), project, now);
         JsonNode doc = new ObjectMapper().readTree(output());
-        assertThat(doc.path("links").path(0).path("link").asText()).endsWith("current" + java.io.File.separator
+        // the shape of a real run's changes
+        assertThat(doc.path("links").path(0).path("kind").asText()).isEqualTo("link");
+        assertThat(doc.path("links").path(0).path("action").asText()).isEqualTo("set");
+        assertThat(doc.path("links").path(0).path("name").asText()).endsWith("current" + java.io.File.separator
                 + "gradle" + java.io.File.separator + "8.14");
-        assertThat(doc.path("links").path(0).path("target").asText()).isEqualTo(newer.toString());
+        assertThat(doc.path("links").path(0).path("value").asText()).isEqualTo(newer.toString());
         assertThat(home.resolve("current")).doesNotExist();
 
         cmd.dryRun = false;
