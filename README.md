@@ -53,18 +53,53 @@ jkit self-update                       # jkit itself (or how to, for brew, apt, 
 
 Next to SDKMAN, mise and asdf, jkit is narrower and stricter:
 
-- One native binary. Running it needs no JDK, bash or plugins.
+- Nothing changes out of sight: jkit prints the links, variables, files and folders it changes,
+  and it writes outside `~/.jkit` and goes online only where [listed](#how-it-works).
 - Downloads are checked against their published checksum, and the Temurin, Microsoft and Corretto
   JDKs, Maven 3.9.0+ and sbt also against their publisher's OpenPGP signature (Corretto publishes
   only the signature) ([how](#how-it-works)).
+- One native binary. Running it needs no JDK, bash or plugins.
 - JDKs from 20+ vendors through foojay. Projects keep their `.sdkmanrc`, `.tool-versions` or
   `.java-version`: jkit reads them.
 - `jkit exec` and `--json` for scripts, CI, editors and agents.
-- Nothing changes out of sight: jkit prints the links, variables, files and folders it changes
-  ([details](#how-it-works)).
 
 What it doesn't do: it manages JDKs, GraalVM, Maven, Gradle and sbt, nothing else (no Kotlin,
 JBang, Scala, Node, …); SDKMAN, mise and asdf cover far more tools. Windows support is a preview.
+
+|  | jkit | SDKMAN | mise | asdf |
+| --- | --- | --- | --- | --- |
+| Runs as | one native binary | bash scripts (needs bash, curl, zip, unzip) | one binary | one binary, plus plugins (asdf-java needs bash 5) |
+| Windows | native (preview) | WSL or Git Bash | native | not documented |
+| Manages | JDKs, GraalVM, Maven, Gradle, sbt | about 80 SDKs | hundreds of tools | hundreds of tools, through plugins |
+| Download checks | checksum or signature required; publisher signatures for 5 sources | checksum when its service has one | checksum when its catalogue has one | SHA-256 from the plugin's data |
+| Project files | `jkit.toml`, `.sdkmanrc`, `.tool-versions`, `.java-version` | `.sdkmanrc` | `mise.toml`, `.tool-versions` (more once enabled) | `.tool-versions` |
+
+As of November 2026, from each tool's own documentation; corrections are welcome as issues.
+Details and command translations: [vs SDKMAN](https://jkit-project.dev/why/vs-sdkman/),
+[vs mise and asdf](https://jkit-project.dev/why/vs-mise-asdf/),
+[all of them](https://jkit-project.dev/why/overview/).
+
+**Using Gradle or Maven toolchains?** They pick the JDK a build compiles and tests with. They
+don't put `java` on your `PATH` or set `JAVA_HOME` for your shell, scripts, `jshell` or an IDE's
+terminal; jkit does. The two work together: list jkit's JDKs in `~/.gradle/gradle.properties`
+([Gradle](https://jkit-project.dev/guides/build-tools/#gradle-toolchains) then uses them instead
+of downloading its own) or `~/.m2/toolchains.xml`
+([Maven](https://jkit-project.dev/guides/build-tools/#maven-toolchains)).
+
+## Status
+
+jkit is new (first release November 2026) and before 1.0, and releases have come fast while it's
+young; each change is in the [CHANGELOG](CHANGELOG.md). What already stays stable:
+
+- Exit codes: `0` ok, `1` failure, `2` bad arguments, `3` not installed.
+- `--json` documents: fields are only added; a removed, renamed or changed field bumps
+  `schemaVersion` ([json.md](docs/json.md#versioning)).
+- Project files: unknown keys and tools only warn, so a `jkit.toml` written for a newer jkit
+  still works in an older one ([project-files.md](docs/project-files.md)).
+
+Every pull request runs over 500 unit tests on Linux, macOS and Windows, and every push to main
+builds the native binaries; releases are signed and attested and carry an SBOM
+([SECURITY.md](SECURITY.md#release-artifacts)).
 
 ## Install
 
@@ -73,7 +108,7 @@ JBang, Scala, Node, …); SDKMAN, mise and asdf cover far more tools. Windows su
 | macOS (Apple Silicon, Intel), Linux | `brew install adriandeleon/tap/jkit` |
 | Debian, Ubuntu (x64, arm64) | `sudo apt install jkit` from the [Vitrina](https://vitrina-project.dev) apt repository ([setup](https://jkit-project.dev/install/#apt)), or the `.deb` from the [releases](https://github.com/adriandeleon/jkit/releases): `sudo apt install ./jkit_*_amd64.deb` (`_arm64.deb` on ARM) |
 | Fedora, RHEL, Rocky, Alma 9+ | the `.rpm`: `sudo dnf install ./jkit-*.x86_64.rpm` (`.aarch64.rpm` on ARM) |
-| Windows x64 (preview) | the `.msi` from the releases (from 0.6.0), just for you or for all users; or `winget install AdrianDeLeon.jkit` (once winget-pkgs has merged the release; until then, the `.zip`). See [docs/windows.md](docs/windows.md) |
+| Windows x64 (preview) | `winget install AdrianDeLeon.jkit` (once winget-pkgs has merged the release), or the `.zip` from the releases; or the `.msi` (from 0.6.0), just for you or for all users. The `.msi` isn't code-signed yet, so SmartScreen warns when you open it. See [docs/windows.md](docs/windows.md) |
 | Alpine and other musl Linux (x64) | the `-linux-x64-musl` `.tar.gz` from the releases (from 0.5.0; GraalVM can't build a musl binary for arm64 yet) |
 | Anything else | a `.tar.gz` or `.zip` from the releases; put `jkit` anywhere on your `PATH` |
 
@@ -108,7 +143,9 @@ and for the `.msi` a command that installs the newer `.msi`.
   Microsoft and Corretto, Maven 3.9.0+ and sbt are also checked against their publisher's OpenPGP
   signature, with keys built into jkit: a missing or bad one stops the install. `--allow-unverified`
   overrides both, marked unverified; `jkit search` marks builds with nothing to check ○.
-  [Details](SECURITY.md#what-jkit-verifies).
+  The keys are pinned, not fetched, so when a publisher starts signing with a new key, its builds
+  are refused until a jkit release adds that key (`jkit self-update`): the trade-off for keys a
+  compromised server can't swap. [Details](SECURITY.md#what-jkit-verifies).
 - No telemetry and no background update checks. Only `install`, `search`, `sync`, `upgrade`,
   `pin`, `config set`, `self-update` and `doctor --network` go online, and only to
   [foojay](https://foojay.io) and the vendor download it lists, services.gradle.org, Maven
@@ -145,8 +182,14 @@ and with auto-switch on, bash, zsh and fish switch on `cd`. See
 - [docs/agents.md](docs/agents.md): using jkit from scripts, CI and AI agents (`jkit exec`).
 - [docs/json.md](docs/json.md): `--json` output for editors and tools.
 - [docs/windows.md](docs/windows.md): the PowerShell hook, `jkit env --install`, the VC++ runtime.
-- Editors: [Editora](https://editora-project.dev/) 0.29.0+ drives every jkit command
-  ([its jkit docs](https://editora-project.dev/docs/build-tools/#jkit)).
+- IDEs: point IntelliJ IDEA, VS Code, Eclipse or NetBeans at `~/.jkit/global/jdk`, which follows
+  `jkit use … --global`, or at one build in `~/.jkit/tools/jdk/`
+  ([how, for each](https://jkit-project.dev/guides/ides/)). [Editora](https://editora-project.dev/)
+  0.29.0+ drives every jkit command itself.
+- CI and containers: the same `jkit.toml` gives CI the versions developers have, on any CI
+  ([GitHub Actions, GitLab, Jenkins](https://jkit-project.dev/guides/ci/)); multi-stage
+  [Dockerfiles](https://jkit-project.dev/guides/docker/) (the musl build runs on Alpine). On
+  GitHub Actions alone, `actions/setup-java` does the JDK part too.
 - `jkit <command> --help` for every option. Tab completion comes with the hook (bash; zsh through
   bashcompinit).
 - Building and contributing: [CONTRIBUTING.md](CONTRIBUTING.md); design notes in
