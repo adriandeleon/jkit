@@ -190,6 +190,17 @@ final class DoctorInstallChecks {
      * now, and entries of the user's own that point at a jkit JDK. Silent for files jkit doesn't
      * keep current and that point at none of its JDKs.
      */
+    /** The links in current/: each must point at its release's newest build. Silent before there are any. */
+    static void currentLinks(DoctorReport r) throws IOException {
+        List<String> stale = CurrentLinks.outOfDate(r.ctx);
+        if (!stale.isEmpty()) {
+            r.warn(stale.size() + (stale.size() == 1 ? " link" : " links") + " in " + r.tilde(r.ctx.home.root()
+                    .resolve("current")) + (stale.size() == 1 ? " doesn't point at its" : " don't point at their") + " release's newest build: "
+                    + String.join(", ", stale.subList(0, Math.min(5, stale.size()))) + (stale.size() > 5 ? ", …" : ""),
+                    "jkit prune");
+        }
+    }
+
     static void toolchains(DoctorReport r) throws IOException {
         Path userHome;
         try {

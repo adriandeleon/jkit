@@ -216,7 +216,8 @@ Exit code 1 when any check has level `fail`, 0 otherwise; the document is printe
 
 - `level` is `ok`, `info`, `warn` or `fail`; `fix` is null when there is nothing to do.
 - A check can report several lines (one per broken link, say). The ids are stable:
-  `home`, `hook`, `binary`, `config`, `links`, `outside-vars`, `path-order`, `user-env`, `store`,
+  `home`, `hook`, `binary`, `config`, `links`, `current-links` (only when a link in
+  `~/.jkit/current/` is out of date), `outside-vars`, `path-order`, `user-env`, `store`,
   `temp-files` (only when there are some), `toolchains` (only for toolchains files with jkit's
   entries, or entries of your own pointing at jkit's JDKs), `project`, `index`, `java-runs`, and
   `network` (only with `--network`).
@@ -334,13 +335,16 @@ With `--dry-run` nothing is downloaded, and the document says what would be:
 
 ```json
 { "schemaVersion": 1, "status": "would-install", "dryRun": true, "label": "jdk 21.0.9+10 temurin",
+  "tool": "jdk", "version": "21.0.9+10", "vendor": "temurin", "fx": false,
   "url": "https://github.com/adoptium/…/OpenJDK21U-jdk_x64_linux_hotspot_21.0.9_10.tar.gz",
-  "signedBy": "Adoptium", "checksumAlgorithm": "sha256", "wouldBeDefault": false, "behind": null }
+  "signedBy": "Adoptium", "checksumAlgorithm": "sha256", "wouldBeDefault": false, "behind": null,
+  "changes": [], "notes": [] }
 ```
 
 `status` is `would-install`, or `would-refuse` when the source publishes no checksum or signature
 jkit can check (the real install needs `--allow-unverified`); an install already there is
-`already-installed`, as without `--dry-run`. `signedBy` is whose signature the install would
+`already-installed`, as without `--dry-run` (every install document has `dryRun`). `changes` lists
+only the version lists fetched to decide. `signedBy` is whose signature the install would
 check (it is only fetched then), and `checksumAlgorithm` is null when there is no checksum.
 
 ## `jkit upgrade [tool[@major]] [vendor] [--dry-run] --json`
@@ -430,7 +434,7 @@ latest release (`jkit pin jdk@latest`, written as `jdk = "latest"`). With the sh
 
 `removed` is false (and nothing changes) when the file didn't pin the tool.
 
-## `jkit sync [--dry-run] --json`
+## `jkit sync [-n|--dry-run] --json`
 
 ```json
 {

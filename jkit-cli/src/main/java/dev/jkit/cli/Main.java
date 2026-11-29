@@ -265,9 +265,20 @@ public final class Main implements Runnable {
         if (!beforeCommand) {
             return args;
         }
-        List<String> out = new ArrayList<>(all.subList(0, end));
-        out.remove(first);
-        out.add(JsonOut.FLAG);
+        // every --json before the command goes; one is added unless the command has its own
+        int command = first;
+        while (command < end && all.get(command).startsWith("-")) {
+            command++;
+        }
+        List<String> out = new ArrayList<>();
+        for (int i = 0; i < end; i++) {
+            if (i >= command || !all.get(i).equals(JsonOut.FLAG)) {
+                out.add(all.get(i));
+            }
+        }
+        if (!all.subList(command, end).contains(JsonOut.FLAG)) {
+            out.add(JsonOut.FLAG);
+        }
         out.addAll(all.subList(end, all.size()));
         return out.toArray(String[]::new);
     }
@@ -280,26 +291,32 @@ public final class Main implements Runnable {
         CommandLine cmd = ex.getCommandLine();
         List<String> hints = new ArrayList<>();
         boolean exec = cmd.getCommandName().equals("exec");
-        if (!exec && ex instanceof CommandLine.UnmatchedArgumentException unmatched
-                && !unmatched.getSuggestions().isEmpty()) {
-            hints.add("did you mean: " + unmatched.getSuggestions().getFirst() + "?");
-        }
-        if (exec && !args.contains("--")) {
-            hints.add("put -- before the command to run: jkit exec [<tool>@<version> [vendor]]... -- <command> [args]");
-        }
         String name = cmd.getCommandSpec().qualifiedName();
         String message = ex.getMessage();
-        if (ex instanceof CommandLine.UnmatchedArgumentException unmatched && !unmatched.getUnmatched().isEmpty()) {
+        // an option this command doesn't have, even when picocli reports something else first
+        // (jkit install --foo: "Missing required parameter", which would hide it)
+        String unknown = exec ? null : unknownOption(cmd, args);
+        if (unknown != null) {
+            message = "unknown option: '" + unknown + "'";
+            if (unknown.startsWith("--vendor") && cmd.getCommandSpec().positionalParameters().stream()
+                    .anyMatch(p -> p.paramLabel().equals("<vendor>"))) {
+                // not picocli's "did you mean: --version?"
+                hints.add("the vendor is a word of its own: " + name + " jdk@21 zulu");
+            }
+        } else if (ex instanceof CommandLine.UnmatchedArgumentException unmatched && !unmatched.getUnmatched().isEmpty()) {
             // not picocli's "Unmatched arguments from index 0: 'isntall', 'jdk@17'"
             List<String> words = unmatched.getUnmatched();
-            boolean command = cmd.getParent() == null && !cmd.getSubcommands().isEmpty()
-                    && !words.getFirst().startsWith("-");
-            message = command ? "'" + words.getFirst() + "' isn't a jkit command"
-                    : (words.getFirst().startsWith("-") && words.size() == 1 ? "unknown option: " : "unexpected "
-                            + (words.size() == 1 ? "argument: " : "arguments: "))
+            boolean command = !cmd.getSubcommands().isEmpty() && !words.getFirst().startsWith("-");
+            message = command ? "'" + words.getFirst() + "' isn't a " + name + " command"
+                    : "unexpected " + (words.size() == 1 ? "argument: " : "arguments: ")
                             + String.join(" ", words.stream().map(w -> "'" + w + "'").toList());
-        }
-        if (ex instanceof CommandLine.MissingParameterException missing
+            if (!exec && !unmatched.getSuggestions().isEmpty()) {
+                hints.add("did you mean: " + unmatched.getSuggestions().getFirst() + "?");
+            }
+        } else if (ex instanceof CommandLine.OverwrittenOptionException overwritten) {
+            message = "'" + (overwritten.getOverwritten() instanceof CommandLine.Model.OptionSpec o ? o.longestName()
+                    : overwritten.getOverwritten().paramLabel()) + "' is given more than once";
+        } else if (ex instanceof CommandLine.MissingParameterException missing
                 && missing.getMissing().getFirst() instanceof CommandLine.Model.PositionalParamSpec p
                 && p.paramLabel().startsWith("<tool>")) {
             // jkit reset with no tool: which tools there are, not picocli's "Missing required parameter"
@@ -309,6 +326,13 @@ public final class Main implements Runnable {
                 default -> "jdk@21";
             };
             hints.add("tools: " + String.join(", ", Arrays.stream(Tool.values()).map(Tool::id).toList()));
+        } else if (ex instanceof CommandLine.MissingParameterException missing) {
+            message = name + " needs " + String.join(" and ", missing.getMissing().stream()
+                    .map(a -> a instanceof CommandLine.Model.PositionalParamSpec p ? p.paramLabel()
+                            : ((CommandLine.Model.OptionSpec) a).longestName()).toList());
+        }
+        if (exec && !args.contains("--")) {
+            hints.add("put -- before the command to run: jkit exec [<tool>@<version> [vendor]]... -- <command> [args]");
         }
         String synopsis = cmd.getHelp().synopsis(0).strip().replaceFirst("^Usage:\\s*", "");
         if (cmd.getParent() != null) {
@@ -316,6 +340,30 @@ public final class Main implements Runnable {
         }
         hints.add("more: " + name + " --help");
         return new JkitException(CommandLine.ExitCode.USAGE, message, hints.toArray(String[]::new));
+    }
+
+    /**
+     * The first word of {@code args} after {@code cmd}'s name that looks like an option {@code cmd}
+     * doesn't have ({@code --foo}, {@code --vendor=zulu}); null when there is none. Only jkit's own
+     * words count, not those after a --.
+     */
+    static String unknownOption(CommandLine cmd, List<String> args) {
+        int start = args.indexOf(cmd.getCommandName());
+        if (cmd.getParent() == null || start < 0) {
+            return null;
+        }
+        for (String arg : args.subList(start + 1, args.size())) {
+            if (arg.equals("--")) {
+                break;
+            }
+            if (arg.startsWith("-") && arg.length() > 1 && !arg.matches("-\\d.*")) {
+                String option = arg.contains("=") ? arg.substring(0, arg.indexOf('=')) : arg;
+                if (cmd.getCommandSpec().findOption(option) == null && !option.matches("-[A-Za-z]{2,}")) {
+                    return option;
+                }
+            }
+        }
+        return null;
     }
 
     private static void printError(JkitException e) {

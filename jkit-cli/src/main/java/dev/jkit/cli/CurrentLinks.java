@@ -1,5 +1,6 @@
 package dev.jkit.cli;
 
+import dev.jkit.core.Config;
 import dev.jkit.core.Fs;
 import dev.jkit.core.Installed;
 import dev.jkit.core.Store;
@@ -33,14 +34,34 @@ import java.util.stream.Stream;
 final class CurrentLinks {
     private CurrentLinks() { }
 
+    private static final List<Tool> TOOLS = List.of(Tool.JDK, Tool.MAVEN, Tool.GRADLE, Tool.SBT);
+
     /** Brings every tool's links up to date, adding each one changed to {@code report}. */
     static void refresh(Context ctx, Changes report) {
+        refresh(ctx, report, ctx.config);
+    }
+
+    /**
+     * {@link #refresh(Context, Changes)} with {@code config}'s default vendors (config set just
+     * changed them). The first time, when current/ isn't there yet, it says so in one line instead
+     * of one per link: an existing home gets a link for every release at once.
+     */
+    static void refresh(Context ctx, Changes report, Config config) {
         if (!Files.isDirectory(ctx.home.root())) {
             return;
         }
+        Path root = ctx.home.root().resolve("current");
+        boolean first = !Files.exists(root, java.nio.file.LinkOption.NOFOLLOW_LINKS);
         try (Store.Lock _ = ctx.store.linkLock()) {
-            for (Tool tool : List.of(Tool.JDK, Tool.MAVEN, Tool.GRADLE, Tool.SBT)) {
-                refresh(ctx, tool, report);
+            int made = 0;
+            for (Tool tool : TOOLS) {
+                made += refresh(ctx, tool, first ? null : report, config);
+            }
+            if (first && made > 0) {
+                report.folder(root, true);
+                report.note("made " + Changes.tilde(root.toString()) + " with a link per release to its newest build ("
+                        + made + (made == 1 ? " link" : " links") + ", e.g. current/jdk/21): point an IDE or Gradle there"
+                        + " and it follows jkit upgrade");
             }
         } catch (IOException | RuntimeException e) {
             report.note("warning: could not update the links in " + Changes.tilde(ctx.home.root().resolve("current")
@@ -48,8 +69,37 @@ final class CurrentLinks {
         }
     }
 
-    private static void refresh(Context ctx, Tool tool, Changes report) throws IOException {
-        Map<String, Path> wanted = wanted(tool, ctx.store.list(tool), ctx.config.defaultVendor(tool));
+    /** The links changed for {@code tool}, each added to {@code report} unless it is null. */
+    private static int refresh(Context ctx, Tool tool, Changes report, Config config) throws IOException {
+        Plan plan = plan(ctx, tool, config);
+        Path dir = ctx.home.current(tool);
+        for (Map.Entry<String, Path> e : plan.point().entrySet()) {
+            Perms.mkdirs(dir);
+            Path link = dir.resolve(e.getKey());
+            ctx.os.pointLink(link, e.getValue());
+            if (report != null) {
+                report.link(link, e.getValue());
+            }
+        }
+        for (String name : plan.remove()) {
+            Path link = dir.resolve(name);
+            ctx.os.removeLink(link);
+            if (report != null) {
+                report.link(link, null);
+            }
+        }
+        return plan.point().size() + plan.remove().size();
+    }
+
+    /** What would change: links to point (name → install) and links to remove. */
+    record Plan(Map<String, Path> point, List<String> remove) {
+        boolean isEmpty() {
+            return point.isEmpty() && remove.isEmpty();
+        }
+    }
+
+    static Plan plan(Context ctx, Tool tool, Config config) throws IOException {
+        Map<String, Path> wanted = wanted(tool, ctx.store.list(tool), config.defaultVendor(tool));
         Path dir = ctx.home.current(tool);
         Map<String, Path> have = new LinkedHashMap<>();
         if (Files.isDirectory(dir)) {
@@ -62,22 +112,32 @@ final class CurrentLinks {
                 }
             }
         }
+        Map<String, Path> point = new LinkedHashMap<>();
         for (Map.Entry<String, Path> e : wanted.entrySet()) {
             Path target = have.get(e.getKey());
             if (target == null || !Fs.same(target, e.getValue())) {
-                Perms.mkdirs(dir);
-                Path link = dir.resolve(e.getKey());
-                ctx.os.pointLink(link, e.getValue());
-                report.link(link, e.getValue());
+                point.put(e.getKey(), e.getValue());
             }
         }
-        for (String name : have.keySet()) {
-            if (!wanted.containsKey(name)) {
-                Path link = dir.resolve(name);
-                ctx.os.removeLink(link);
-                report.link(link, null);
-            }
+        List<String> remove = new ArrayList<>(have.keySet().stream().filter(n -> !wanted.containsKey(n)).toList());
+        return new Plan(point, remove);
+    }
+
+    /**
+     * For doctor: the links in current/ that don't point at their release's newest build (a build
+     * folder deleted by hand, a default vendor changed in config.toml). Empty before current/ exists.
+     */
+    static List<String> outOfDate(Context ctx) throws IOException {
+        List<String> out = new ArrayList<>();
+        if (!Files.isDirectory(ctx.home.root().resolve("current"))) {
+            return out;
         }
+        for (Tool tool : TOOLS) {
+            Plan plan = plan(ctx, tool, ctx.config);
+            plan.point().keySet().forEach(n -> out.add(tool.storeDir() + "/" + n));
+            plan.remove().forEach(n -> out.add(tool.storeDir() + "/" + n));
+        }
+        return out;
     }
 
     /** Link name to install folder: newest build first wins each name. */

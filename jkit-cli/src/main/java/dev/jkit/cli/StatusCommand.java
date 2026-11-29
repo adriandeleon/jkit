@@ -14,6 +14,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.Callable;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Mixin;
@@ -154,7 +155,8 @@ final class StatusCommand implements Callable<Integer> {
                             + "jkit sync"
                     : s.pinInstall() == null
                     ? ProjectShell.pinFile(result.project(), s.pin().tool()) + " wants " + pinText(s.pin())
-                            + ", not installed: jkit sync"
+                            + Optional.ofNullable(Resolve.earlyAccessHint(ctx, s.pin().tool(), s.pin().match(),
+                                    s.pin().vendor())).map(h -> ", not installed; " + h).orElse(", not installed: jkit sync")
                     : ProjectShell.pinFile(result.project(), s.pin().tool()) + " wants " + tool + " "
                             + s.pinInstall().label() + "; this shell has "
                             + (s.source() == Source.NONE ? "none" : label(s.source()))
@@ -199,7 +201,7 @@ final class StatusCommand implements Callable<Integer> {
     }
 
     static String installCommand(PinnedTool pin) {
-        return "jkit install " + pin.tool() + "@" + (pin.version() == null ? "latest" : pin.version())
+        return "jkit install " + pin.tool() + "@" + (pin.version() == null ? "latest" : pin.match())
                 + (pin.vendor() == null ? "" : " " + pin.vendor().name()) + (pin.fx() ? " --fx" : "");
     }
 

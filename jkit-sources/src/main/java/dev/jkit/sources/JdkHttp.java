@@ -621,7 +621,7 @@ public final class JdkHttp implements Http, AutoCloseable {
             } else if (!text && minAverage > 0 && now - started > AVERAGE_GRACE.toNanos()
                     && received.get() < minAverage * ((now - started) / 1_000_000_000L)) {
                 // a server can stay above the per-window minimum and still take months for 2 GB
-                why = "under " + minAverage / 1024 + " KB/s on average (JKIT_NETWORK_MIN_SPEED=<KB/s> lowers it, 0: none)";
+                why = "under " + minAverage / 1024 + " KB/s on average (JKIT_NETWORK_MIN_SPEED=<KB/s> lowers it, 0: no average)";
                 gaveUp.set(true);
             } else if (!text && now - windowStart.get() > idle.toNanos()) {
                 if (received.get() - windowBytes.get() < MIN_BYTES_PER_WINDOW) {

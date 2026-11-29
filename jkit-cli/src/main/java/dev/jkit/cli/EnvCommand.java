@@ -197,7 +197,8 @@ final class EnvCommand implements Callable<Integer> {
             wants.forEach((file, pins) -> parts.add(file + " wants " + String.join(", ", pins)));
             List<String> hints = new ArrayList<>();
             for (ToolState s : missing) {
-                hints.add("install it: " + StatusCommand.installCommand(s.pin()));
+                String early = Resolve.earlyAccessHint(ctx, s.pin().tool(), s.pin().match(), s.pin().vendor());
+                hints.add(early != null ? early : "install it: " + StatusCommand.installCommand(s.pin()));
             }
             hints.add("or ignore the project file: " + ignoreCommand);
             throw new JkitException(JkitException.NOT_INSTALLED,

@@ -152,7 +152,7 @@ public final class ToolStates {
      * newest match from any vendor. Plain builds beat JavaFX builds unless the pin asks for fx.
      */
     public static Optional<Installed> resolve(Store store, Config config, PinnedTool pin) throws IOException {
-        List<Installed> all = store.find(pin.tool(), pin.version(), pin.vendor());
+        List<Installed> all = store.find(pin.tool(), pin.match(), pin.vendor());
         List<Installed> plain = all.stream().filter(i -> !i.fx()).toList();
         List<Installed> withFx = all.stream().filter(Installed::fx).toList();
         List<Installed> matches = pin.fx() ? withFx : plain.isEmpty() ? withFx : plain;

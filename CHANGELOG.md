@@ -22,13 +22,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`jkit install --dry-run`** (`-n`) shows which build would be installed, from which host, and
   what would check it (the publisher's signature, the checksum and its algorithm), or that it
   would be refused for having nothing to check; nothing is downloaded. `--json` reports it as
-  `would-install` or `would-refuse`, as `jkit sync --dry-run` does.
+  `would-install` or `would-refuse`, as `jkit sync --dry-run` does, with `tool`, `version`,
+  `vendor`, `fx`, `changes` and `notes`; every install document now has `dryRun`. `jkit sync`
+  takes `-n` too.
 - **A broken download goes on from where it stopped.** When a connection breaks, the next try
   asks for the rest of the file (an HTTP Range request) instead of all of it again, as long as
   the server named the file's version (ETag or Last-Modified) and still serves that version; the
   checksum and signature are checked on the whole file as before.
 - **`JKIT_NETWORK_MIN_SPEED`** sets the slowest average speed, in KB/s, a download may keep up
-  (32 by default; `0`: none), for slow or metered links that could never install a JDK before.
+  (32 by default; `0`: no minimum average), for slow or metered links that could never install a
+  JDK before. A stalled download still fails.
 - **`jkit search` shows a count while it looks builds up** (`looking up builds at foojay: 37 /
   211`) on a terminal, the first time, when each build is looked up at foojay; afterwards the
   answers are cached for 24 hours and it prints nothing.
@@ -37,8 +40,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   build: `current/jdk/21` (your default vendor's, else the newest), `current/jdk/21-zulu`,
   `current/jdk/21-zulu-fx`, `current/maven/3.9`, `current/gradle/8.14`, `current/sbt/1`. Point an
   IDE's JDK, `org.gradle.java.home` or a script at one, and `jkit upgrade` plus `jkit prune` no
-  longer break it. `install`, `upgrade`, `remove`, `prune` and `sync` keep them current and print
-  each link they change. Early-access builds get none.
+  longer break it. `install`, `upgrade`, `remove`, `prune`, `sync` and `config set jdk.vendor`
+  keep them current and print each link they change; the first time, one line says the folder
+  was made. `jkit doctor` warns about links that went out of date (a build folder deleted by
+  hand), and `jkit prune` fixes them. Early-access builds get none.
 - **`.sdkmanrc` reads Mandrel's and Liberica NIK's release ids**: `24.1.1.r23-mandrel` is Mandrel
   24.1.1 for Java 23, and `23.1.5.r21-nik` pins Liberica NIK for Java 21 (with a warning, since jkit
   lists NIK builds by their Java version).
@@ -51,18 +56,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A vendor in the version is refused instead of dropped.** `jkit install jdk@21.0.5-amzn` used to
   install Temurin 21.0.5, and `jdk = "21-zulu"` in `jkit.toml` pinned the default vendor. The
   command line now refuses it (`the vendor goes after it, with a space: jdk@21.0.5 corretto`), and
-  a project file skips it with a warning that gives the long form to write.
+  a project file skips it with a warning that gives the long form to write. Only words that name
+  a vendor count, so `java -version`'s `1.8.0_472-b08` and `21-LTS` work as before. A CRaC build
+  (`17.0.13-crac`) is refused: jkit doesn't install those.
 - **A release pin never picks an early-access build.** With only `25-ea+30` installed, `jdk = "25"`
   used to be satisfied by it, and `upgrade` and `prune` then left it alone for good. Now the pin
-  wants a release of 25; `jkit use jdk@25` says an early-access build is installed and how to pick
-  it, and `jkit remove` still finds it.
-- **Maven, Gradle and sbt versions in `.sdkmanrc` and `.tool-versions` are exact**, as SDKMAN and
-  asdf read them: `gradle=8.10` is 8.10, not the newest 8.10.x. In `jkit.toml` they are prefixes as
-  before.
+  wants a release of 25. `status`, `sync`, `exec`, `env` and `use` say that an early-access build
+  is installed and how to pin it (`jkit pin jdk@25-ea`), `jkit pin jdk` with an early-access JDK
+  active writes `25-ea`, `jkit install jdk@26 --pre` suggests `jkit use jdk@26-ea --global`, and
+  `jkit remove` still finds it.
+- **Maven, Gradle and sbt versions in `.sdkmanrc` are exact**, as SDKMAN reads them:
+  `gradle=8.10` is 8.10, not the newest 8.10.x, and is shown as 8.10. In `jkit.toml` and
+  `.tool-versions` (as mise reads it: `gradle 8` is the newest 8.x) they are prefixes as before.
 - **`lts` in a project file is skipped with a reason**: it moves when a new LTS comes out, so
   teammates would get different JDKs. `jkit pin jdk@lts` writes the newest LTS's number.
 - **`jkit remove` refuses a build a running program uses** (a java, a Gradle daemon, mvn), as
-  `jkit prune` already kept them; `--force` removes it anyway.
+  `jkit prune` already kept them; `--force` removes it anyway. Both find running programs by the
+  paths in their command lines and, on Linux, now also by the folder they run in (a shell or a
+  `tail -f` inside the build): a best effort, which the help says.
+- **The zsh hook no longer runs `compinit`.** picocli's completion ran it when `compdef` wasn't
+  defined yet, writing a `~/.zcompdump` or setting off compaudit's prompt when the hook line came
+  before your own `compinit`. Completion now loads at the first prompt after your `compinit`.
 - **`jkit self-update` leaves package-managed installs alone**: a jkit from Nix or Scoop, or one in
   `/usr/bin` that dpkg and rpm don't own (pacman, apk, a copy by hand), is reported as `other`
   instead of being replaced in place. An `.rpm` install is recognised by the files the package
@@ -85,9 +99,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`jkit env --install` on Windows reads `%USERPROFILE%` references.** An existing
   `%USERPROFILE%\.jkit\global\jdk\bin` entry got a second, expanded copy, and a `JAVA_HOME` written
   that way was saved off as if it were your own.
-- Usage errors read like the rest of jkit: `'isntall' isn't a jkit command`, `unknown option:
-  '--bogus'`, `unexpected arguments: 'extra' 'words'`, instead of picocli's `Unmatched arguments
-  from index 0: …`.
+- Usage errors read like the rest of jkit: `'isntall' isn't a jkit command`, `'bogus' isn't a
+  jkit config command`, `unknown option: '--bogus'` (also where picocli reported a missing
+  argument first), `unexpected arguments: 'extra' 'words'`, `jkit config set needs <value>`,
+  `'--json' is given more than once`, instead of picocli's `Unmatched arguments from index 0: …`.
+  `--vendor=zulu` says the vendor is a word of its own, rather than suggesting `--version`, and
+  `jkit --json --json list` works.
+- Progress lines that update in place (downloads, `search`) check that stderr is a terminal, so
+  `jkit search 2>log` keeps them out of the log and `jkit search | less` still shows them.
+- Two `jkit upgrade` runs at once: the one that waited no longer reports "upgraded" for the build
+  the other installed.
 - Clearer messages: `jkit status` without the hook says how to load it, then how to run one
   command with the project's versions; a build installed on its checksum alone names the
   checksum (`only its sha1 checksum was checked`, which catches a broken download, not a

@@ -196,6 +196,13 @@ final class UpgradeCommand implements Callable<Integer> {
             }
             Installer.Result result = InstallCommand.download(ctx, artifact, allowUnverified,
                     "jkit upgrade " + line.userTool() + " --allow-unverified");
+            if (!result.fresh()) {
+                // another jkit installed it while this one waited for the lock: it moves the links too
+                row.put("status", "up-to-date");
+                row.put("to", artifact.version().raw());
+                say.println(line + " is up to date (" + artifact.version() + ", upgraded by another jkit just now)");
+                return row;
+            }
             row.put("status", "upgraded");
             row.put("verified", result.verified());
             row.put("signedBy", result.signedBy());

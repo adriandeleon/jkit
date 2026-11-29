@@ -408,7 +408,7 @@ final class SearchCommand implements Callable<Integer> {
 
         /** Null when stderr isn't a terminal: a log doesn't need a counter. */
         static LookupProgress start(PrintStream err, int total, AtomicInteger done) {
-            if (System.console() == null || total < 2) {
+            if (!Terminal.stderr() || total < 2) {
                 return null;
             }
             ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor(r -> {

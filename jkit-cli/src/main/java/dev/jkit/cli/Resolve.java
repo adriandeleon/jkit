@@ -208,6 +208,34 @@ final class Resolve {
     }
 
     /**
+     * For a release pin or spec ({@code 28}) that no release matches: the early-access build that
+     * would match it if early access counted, as a hint to pin or use that build by name; null
+     * when there is none. Without it, every hint would lead to another "not installed".
+     */
+    static String earlyAccessHint(Context ctx, Tool tool, String version, Vendor vendor) {
+        if (version == null || Version.parse(version).isPreRelease()) {
+            return null;
+        }
+        try {
+            for (Installed i : ctx.store.findAll(tool, version, vendor)) {
+                if (i.version().isPreRelease()) {
+                    return "only an early-access build is installed (" + i.version().raw() + "); to pin it: jkit pin "
+                            + tool.id() + "@" + earlyAccessSpec(i.version()) + (vendor == null || i.vendor() == null ? ""
+                                    : " " + i.vendor().name());
+                }
+            }
+        } catch (IOException e) {
+            // no hint
+        }
+        return null;
+    }
+
+    /** {@code 28-ea} for {@code 28-ea+3}: the early-access spec that keeps matching newer builds of it. */
+    static String earlyAccessSpec(Version v) {
+        return v.raw().replaceFirst("\\+.*$", "");
+    }
+
+    /**
      * For a JDK major that foojay's cached list of releases doesn't have (jdk@99), what to say
      * instead of an install command that can't work; null when it's a release, or nothing is cached.
      */

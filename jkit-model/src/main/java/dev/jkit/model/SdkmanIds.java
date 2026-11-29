@@ -71,7 +71,7 @@ public final class SdkmanIds {
         String text = id.trim();
         if (tool != Tool.JDK) {
             requireVersion(text, id);
-            return new PinnedTool(tool, exact(text), null, false);
+            return new PinnedTool(tool, text, null, false, true); // SDKMAN's versions are exact
         }
         int dash = text.lastIndexOf('-');
         if (dash <= 0 || dash == text.length() - 1) {
@@ -110,19 +110,6 @@ public final class SdkmanIds {
             throw new IllegalArgumentException("unknown SDKMAN vendor '" + suffix + "' in '" + id + "'");
         }
         return new PinnedTool(Tool.JDK, version, Vendor.of(vendor), fx);
-    }
-
-    /**
-     * A Maven, Gradle or sbt version from another tool's file is exact, not a prefix as in
-     * jkit.toml: gradle=8.10 is 8.10 itself, not 8.10.2. Written out to three components (8.10.0),
-     * it matches only that release.
-     */
-    public static String exact(String version) {
-        Version v = Version.parse(version);
-        if (v.isPreRelease() || v.partCount() >= 3 || version.contains("+") || !version.matches("[0-9.]+")) {
-            return version;
-        }
-        return version + ".0".repeat(3 - v.partCount());
     }
 
     private static void requireVersion(String version, String id) {

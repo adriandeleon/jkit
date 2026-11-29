@@ -37,11 +37,14 @@ class ProjectIdsTest {
         assertThat(SdkmanIds.tool("sbt")).isEqualTo(Tool.SBT);
         assertThat(SdkmanIds.tool("kotlin")).isNull();
         // exact, as SDKMAN means it: 8.10 itself, not the newest 8.10.x
-        assertThat(SdkmanIds.parse(Tool.GRADLE, "8.10")).isEqualTo(new PinnedTool(Tool.GRADLE, "8.10.0", null, false));
-        assertThat(Version.parse("8.10").matches("8.10.0")).isTrue();
-        assertThat(Version.parse("8.10.2").matches("8.10.0")).isFalse();
+        PinnedTool gradle = SdkmanIds.parse(Tool.GRADLE, "8.10");
+        assertThat(gradle).isEqualTo(new PinnedTool(Tool.GRADLE, "8.10", null, false, true));
+        assertThat(gradle.match()).isEqualTo("8.10.0"); // shown as written, matched as that release only
+        assertThat(Version.parse("8.10").matches(gradle.match())).isTrue();
+        assertThat(Version.parse("8.10.2").matches(gradle.match())).isFalse();
         assertThat(SdkmanIds.parse(Tool.MAVEN, "3.9.9").version()).isEqualTo("3.9.9");
-        assertThat(ToolVersionsIds.parse(Tool.GRADLE, "8.10").version()).isEqualTo("8.10.0");
+        // .tool-versions: a prefix, as mise reads it (mise use gradle@8 writes gradle 8)
+        assertThat(ToolVersionsIds.parse(Tool.GRADLE, "8")).isEqualTo(new PinnedTool(Tool.GRADLE, "8", null, false));
         assertThat(ToolVersionsIds.parse(Tool.MAVEN, "4.0.0-rc-4").version()).isEqualTo("4.0.0-rc-4");
     }
 

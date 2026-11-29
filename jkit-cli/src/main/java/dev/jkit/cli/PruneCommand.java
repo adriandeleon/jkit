@@ -120,6 +120,10 @@ final class PruneCommand implements Callable<Integer> {
         }
         if (builds.isEmpty() && leftovers.isEmpty() && cache.isEmpty()) {
             say.println("nothing to prune");
+            if (!dryRun) {
+                CurrentLinks.refresh(ctx, report); // links gone out of date, as doctor reports them
+                report.print(say);
+            }
         } else if (dryRun) {
             for (Superseded s : builds) {
                 say.println("would remove " + s.install().tool() + " " + s.install().label() + " ("
@@ -144,9 +148,7 @@ final class PruneCommand implements Callable<Integer> {
             if (builds.stream().anyMatch(s -> s.install().tool() == Tool.JDK)) {
                 ToolchainsCommand.refresh(ctx, report);
             }
-            if (!builds.isEmpty()) {
-                CurrentLinks.refresh(ctx, report);
-            }
+            CurrentLinks.refresh(ctx, report); // also what doctor suggests for links gone out of date
             report.print(say);
             say.println("freed " + human(bytes));
         }
@@ -202,6 +204,15 @@ final class PruneCommand implements Callable<Integer> {
                 List<String> words = new ArrayList<>();
                 info.command().ifPresent(words::add);
                 info.arguments().ifPresent(a -> words.addAll(List.of(a)));
+                if (ctx.platform.isLinux()) {
+                    // a program started from inside the build (a shell or tail -f there) names no file in it
+                    try {
+                        words.add(Files.readSymbolicLink(Path.of("/proc", String.valueOf(p.pid()), "cwd"))
+                                + File.separator);
+                    } catch (IOException | RuntimeException e) {
+                        // another user's process, or gone meanwhile
+                    }
+                }
                 for (Map.Entry<Path, List<String>> f : folders.entrySet()) {
                     if (!found.containsKey(f.getKey()) && words.stream().anyMatch(w -> names(w, f.getValue(), windows))) {
                         found.put(f.getKey(), new User(p.pid(), info.command().orElse(null)));

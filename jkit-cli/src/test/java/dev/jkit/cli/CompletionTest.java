@@ -48,4 +48,10 @@ class CompletionTest {
             java.nio.file.Files.deleteIfExists(file);
         }
     }
+
+    @Test
+    void zshCompletionWaitsForTheUsersCompinit() {
+        String script = CompletionCommand.script(new CommandLine(new Main()));
+        assertThat(script).doesNotContain("&& compinit").contains("add-zsh-hook precmd __jkit_complete_wait");
+    }
 }

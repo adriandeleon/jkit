@@ -74,11 +74,30 @@ public final class Version implements Comparable<Version> {
     }
 
     /**
-     * A word after the first {@code -} that is neither a pre-release tag nor a number, as in
-     * {@code 21-zulu} or {@code 21.0.5-amzn} (an SDKMAN id typed as a version); null when there is
-     * none. Such a word would otherwise be dropped without a word, and the vendor with it.
+     * The vendor written into a version the SDKMAN way, as jkit names it: {@code corretto} for
+     * {@code 21.0.5-amzn}, {@code zulu} for {@code 21-zulu}; null when there is none. Only a word
+     * that names a vendor counts, so a build label such as {@code 8u472-b08} or {@code 21-LTS}
+     * stays part of the version, as before.
      */
-    public static String strayLabel(String text) {
+    public static String strayVendor(String text) {
+        String word = strayLabel(text);
+        if (word == null) {
+            return null;
+        }
+        String sdkman = SdkmanIds.vendorName(word);
+        return sdkman != null ? sdkman : ToolVersionsIds.knownVendor(word) ? word.toLowerCase(Locale.ROOT) : null;
+    }
+
+    /** Whether {@code text} asks for a CRaC build ({@code 17.0.13-crac}, {@code 17.0.13.crac}), which jkit doesn't install. */
+    public static boolean asksForCrac(String text) {
+        return text.toLowerCase(Locale.ROOT).matches(".*[.-]crac(\\b.*)?");
+    }
+
+    /**
+     * A word after the first {@code -} that is neither a pre-release tag nor a number, as in
+     * {@code 21-zulu}; null when there is none.
+     */
+    static String strayLabel(String text) {
         String core = text.trim();
         int plus = core.indexOf('+');
         if (plus >= 0) {

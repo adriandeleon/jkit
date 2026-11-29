@@ -29,7 +29,8 @@ import picocli.CommandLine.Parameters;
 
 @Command(name = "remove", description = {"Removes installed versions.",
         "Refuses anything global, chosen in this shell or used by a running program",
-        "(a java, a Gradle daemon) without --force.",
+        "(a java, a Gradle daemon) without --force. Running programs are found by the",
+        "paths in their command lines (and, on Linux, their folders): a best effort.",
         "Warns, but doesn't refuse, when the project file here pins it.",
         "",
         "  jkit remove jdk@17.0.12 temurin",
@@ -116,8 +117,10 @@ final class RemoveCommand implements Callable<Integer> {
             for (Installed i : matches) {
                 PruneCommand.User user = used.get(i.home());
                 if (user != null) {
+                    boolean gradle = user.command() != null && user.command().contains("gradle")
+                            || i.tool() == Tool.GRADLE;
                     throw new JkitException(i.tool() + " " + i.label() + ": " + PruneCommand.usedBy(user)
-                            + "; nothing removed", "stop it first (a Gradle daemon: gradle --stop)",
+                            + "; nothing removed", "stop it first" + (gradle ? " (a Gradle daemon: gradle --stop)" : ""),
                             "or remove it anyway: add --force");
                 }
             }

@@ -134,7 +134,8 @@ public final class ProjectFile {
             }
             if (why != null) {
                 // like git's safe.directory: someone else's folder can't steer this shell
-                return new Search(List.of(), bad != null ? "ignoring " + bad + ": " + why : aboveUntrusted(dir, why));
+                return new Search(List.of(), bad != null ? "ignoring " + bad + ": " + why
+                        : aboveUntrusted(dir, why, belowHome ? home : null));
             }
             if (!found.isEmpty() || (belowHome && dir.equals(home))) {
                 return new Search(found, found.isEmpty() ? unreadable : null);
@@ -146,10 +147,12 @@ public final class ProjectFile {
     /**
      * The search stops at a folder someone else owns or everyone can write to, even one without
      * project files (a build/ folder a container made): a project file above it is then ignored,
-     * and this says which and why. Null when there is none above (the usual /tmp).
+     * and this says which and why. Null when there is none above (the usual /tmp). Below
+     * {@code home}, only up to it, where the search itself stops: a ~/.tool-versions of asdf's or a
+     * file above home would never have applied.
      */
-    private static String aboveUntrusted(Path dir, String why) {
-        for (Path up = dir.getParent(); up != null; up = up.getParent()) {
+    private static String aboveUntrusted(Path dir, String why, Path home) {
+        for (Path up = dir.getParent(); up != null && (home == null || up.startsWith(home)); up = up.getParent()) {
             List<Path> found = filesIn(up);
             if (!found.isEmpty()) {
                 return "ignoring " + found.getFirst() + ": jkit doesn't look above " + dir + ", because " + why;
@@ -514,14 +517,17 @@ public final class ProjectFile {
             warnings.add(where + ": " + shown(key) + " = '" + shown(versionText) + "' is not a version, skipped");
             return null;
         }
-        String stray = version == null ? null : Version.strayLabel(version);
+        if (version != null && tool.hasVendors() && Version.asksForCrac(version)) {
+            warnings.add(where + ": " + shown(key) + " = '" + shown(versionText) + "' asks for a CRaC build, which jkit"
+                    + " doesn't install, skipped");
+            return null;
+        }
+        String stray = version == null || !tool.hasVendors() ? null : Version.strayVendor(version);
         if (stray != null) {
             String base = version.substring(0, version.indexOf('-'));
-            String vendorName = SdkmanIds.vendorName(stray);
-            warnings.add(where + ": " + shown(key) + " = '" + shown(versionText) + "': '-" + shown(stray)
-                    + "' isn't part of a version" + (tool.hasVendors() ? "; write " + shown(key) + " = { version = \""
-                    + shown(base) + "\", vendor = \"" + shown(vendorName != null ? vendorName : stray.toLowerCase(Locale.ROOT))
-                    + "\" }" : "") + ", skipped");
+            warnings.add(where + ": " + shown(key) + " = '" + shown(versionText) + "': '" + shown(version.substring(
+                    version.indexOf('-'))) + "' isn't part of a version; write " + shown(key) + " = { version = \""
+                    + shown(base) + "\", vendor = \"" + shown(stray) + "\" }, skipped");
             return null;
         }
         Vendor vendor = null;

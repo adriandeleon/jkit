@@ -229,7 +229,8 @@ class ProjectFileTest {
                 """);
         ProjectSpec spec = find("home/p");
         assertThat(spec.get(Tool.JDK)).isEqualTo(new PinnedTool(Tool.JDK, "21.0.5+11.0.LTS", Vendor.of("temurin"), false));
-        assertThat(spec.get(Tool.GRADLE).version()).isEqualTo("8.10.0"); // exactly 8.10
+        assertThat(spec.get(Tool.GRADLE).version()).isEqualTo("8.10");
+        assertThat(spec.get(Tool.GRADLE).exact()).isFalse(); // a prefix, as mise reads it
         assertThat(spec.tools()).doesNotContainKey(Tool.MAVEN);
         assertThat(spec.warnings()).containsExactly(
                 file + ":4: 'system' is not a version jkit can use, skipped",
@@ -343,7 +344,7 @@ class ProjectFileTest {
         write("home/p/.sdkmanrc", "java=21.0.5-tem\n");
         ProjectSpec spec = find("home/p");
         assertThat(spec.get(Tool.JDK).version()).isEqualTo("21.0.5");
-        assertThat(spec.get(Tool.GRADLE).version()).isEqualTo("8.10.0");
+        assertThat(spec.get(Tool.GRADLE).version()).isEqualTo("8.10");
         assertThat(spec.source()).isEqualTo(".sdkmanrc, .tool-versions, .java-version");
     }
 
@@ -441,6 +442,10 @@ class ProjectFileTest {
         assertThat(ProjectFile.find(tmp.resolve("home/repo/build"), env)).isEmpty();
         assertThat(ProjectFile.skipped(tmp.resolve("home/repo/build"), env).orElseThrow())
                 .contains("repo/jkit.toml").contains("doesn't look above").contains("every user can write to the folder");
+        // a file above home would never have applied: nothing to report
+        Files.delete(tmp.resolve("home/repo/jkit.toml"));
+        write(".tool-versions", "java 21\n");
+        assertThat(ProjectFile.skipped(tmp.resolve("home/repo/build"), env)).isEmpty();
     }
 
     @Test

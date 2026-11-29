@@ -53,16 +53,18 @@ public record ToolSpec(Tool tool, String version) {
             throw new JkitException("'" + text.trim() + "': '" + version + "' is not a version",
                     "e.g. " + tool.id() + "@21, " + tool.id() + "@21.0.5, or " + tool.id() + "@latest");
         }
-        String stray = Version.strayLabel(version);
-        if (stray != null) {
+        String typed = text.substring(at + 1).trim();
+        if ((tool == Tool.JDK || tool == Tool.GRAALVM) && Version.asksForCrac(typed)) {
+            throw new JkitException("'" + text.trim() + "' asks for a CRaC build, which jkit doesn't install",
+                    "jkit search jdk lists the builds there are");
+        }
+        String vendor = tool.hasVendors() ? Version.strayVendor(version) : null;
+        if (vendor != null) {
             // jdk@21-zulu, jdk@21.0.5-amzn: SDKMAN's way, where the vendor would be dropped unseen
-            String base = version.substring(0, version.indexOf('-'));
-            String vendor = SdkmanIds.vendorName(stray);
-            throw new JkitException("'" + text.trim() + "': '-" + stray + "' isn't part of a version",
-                    tool.hasVendors()
-                            ? "the vendor goes after it, with a space: " + tool.id() + "@" + base + " "
-                                    + (vendor != null ? vendor : stray.toLowerCase(java.util.Locale.ROOT))
-                            : "e.g. " + tool.id() + "@" + base);
+            String base = typed.substring(0, typed.indexOf('-'));
+            throw new JkitException("'" + text.trim() + "': '" + typed.substring(typed.indexOf('-'))
+                    + "' isn't part of a version", "the vendor goes after it, with a space: " + tool.id() + "@" + base
+                    + " " + vendor);
         }
         return new ToolSpec(tool, version);
     }

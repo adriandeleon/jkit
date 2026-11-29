@@ -57,6 +57,7 @@ final class DoctorCommand implements Callable<Integer> {
             Map.entry("binary", DoctorShellChecks::binary),
             Map.entry("config", DoctorInstallChecks::config),
             Map.entry("links", DoctorShellChecks::links),
+            Map.entry("current-links", DoctorInstallChecks::currentLinks),
             Map.entry("outside-vars", DoctorShellChecks::outsideVars),
             Map.entry("path-order", DoctorShellChecks::pathOrder),
             Map.entry("user-env", DoctorWindowsCheck::userEnv),

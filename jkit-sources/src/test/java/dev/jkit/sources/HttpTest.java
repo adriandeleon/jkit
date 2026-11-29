@@ -328,6 +328,170 @@ class HttpTest {
         }
     }
 
+    /** How the n-th request (from 1) to {@link #scripted} is answered. */
+    @FunctionalInterface
+    private interface Answer {
+        void answer(int call, com.sun.net.httpserver.HttpExchange exchange, OutputStream out) throws Exception;
+    }
+
+    /** A server whose answers {@code answer} writes; each request's Range and If-Range go into {@code seen}. */
+    private static HttpServer scripted(List<String> seen, Answer answer) throws IOException {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.setExecutor(Executors.newCachedThreadPool());
+        AtomicInteger calls = new AtomicInteger();
+        server.createContext("/", exchange -> {
+            int call = calls.incrementAndGet();
+            synchronized (seen) {
+                seen.add(exchange.getRequestURI().getPath() + " " + exchange.getRequestHeaders().getFirst("Range") + " "
+                        + exchange.getRequestHeaders().getFirst("If-Range"));
+            }
+            try (OutputStream out = exchange.getResponseBody()) {
+                answer.answer(call, exchange, out);
+            } catch (Exception e) {
+                // a connection broken on purpose, or jkit closed it
+            }
+        });
+        server.start();
+        return server;
+    }
+
+    /** The first half of {@code body} with ETag "v1", then the connection breaks. */
+    private static void half(com.sun.net.httpserver.HttpExchange exchange, OutputStream out, byte[] body) throws IOException {
+        exchange.getResponseHeaders().set("ETag", "\"v1\"");
+        exchange.sendResponseHeaders(200, body.length);
+        out.write(body, 0, body.length / 2);
+        out.flush();
+        throw new IOException("broken on purpose");
+    }
+
+    private static void whole(com.sun.net.httpserver.HttpExchange exchange, OutputStream out, byte[] body) throws IOException {
+        exchange.getResponseHeaders().set("ETag", "\"v1\"");
+        exchange.sendResponseHeaders(200, body.length);
+        out.write(body);
+    }
+
+    private void downloadFrom(HttpServer server, String path, Path target, int attempts) throws IOException {
+        try (JdkHttp http = new JdkHttp(Map.of(), "jkit/test", Duration.ofSeconds(5), attempts)) {
+            http.download(URI.create("http://127.0.0.1:" + server.getAddress().getPort() + path), target, Http.Progress.NONE);
+        }
+    }
+
+    @Test
+    void aResumeTheServerRefusesStartsOverWhole() throws Exception {
+        byte[] body = pattern(1 << 20, 3);
+        List<String> seen = new ArrayList<>();
+        // 416 to the Range request: the next try asks for all of it, without Range
+        HttpServer server = scripted(seen, (call, exchange, out) -> {
+            switch (call) {
+                case 1 -> half(exchange, out, body);
+                case 2 -> exchange.sendResponseHeaders(416, -1);
+                default -> whole(exchange, out, body);
+            }
+        });
+        try {
+            Path target = tmp.resolve("416");
+            downloadFrom(server, "/jdk.tar.gz", target, 3);
+            assertThat(Files.readAllBytes(target)).isEqualTo(body);
+            assertThat(seen.get(1)).startsWith("/jdk.tar.gz bytes=");
+            assertThat(seen.get(2)).isEqualTo("/jdk.tar.gz null null");
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void aPartThatStartsElsewhereIsNotAppended() throws Exception {
+        byte[] body = pattern(1 << 20, 5);
+        List<String> seen = new ArrayList<>();
+        HttpServer server = scripted(seen, (call, exchange, out) -> {
+            switch (call) {
+                case 1 -> half(exchange, out, body);
+                case 2 -> { // a 206 from the start, not from where jkit asked
+                    exchange.getResponseHeaders().set("Content-Range", "bytes 0-" + (body.length - 1) + "/" + body.length);
+                    exchange.sendResponseHeaders(206, body.length);
+                    out.write(body);
+                }
+                default -> whole(exchange, out, body);
+            }
+        });
+        try {
+            Path target = tmp.resolve("elsewhere");
+            downloadFrom(server, "/jdk.tar.gz", target, 3);
+            assertThat(Files.readAllBytes(target)).isEqualTo(body); // not the first half twice
+            assertThat(seen).hasSize(3);
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void aResumeFollowsTheRedirectWithItsRange() throws Exception {
+        // GitHub's release downloads redirect to a signed URL: the Range goes along to it
+        byte[] body = pattern(1 << 20, 9);
+        List<String> seen = new ArrayList<>();
+        AtomicInteger file = new AtomicInteger();
+        HttpServer server = scripted(seen, (call, exchange, out) -> {
+            if (exchange.getRequestURI().getPath().equals("/download")) {
+                exchange.getResponseHeaders().set("Location", "/signed/jdk.tar.gz");
+                exchange.sendResponseHeaders(302, -1);
+                return;
+            }
+            if (file.incrementAndGet() == 1) {
+                half(exchange, out, body);
+                return;
+            }
+            String range = exchange.getRequestHeaders().getFirst("Range");
+            int from = Integer.parseInt(range.substring("bytes=".length(), range.length() - 1));
+            exchange.getResponseHeaders().set("Content-Range", "bytes " + from + "-" + (body.length - 1) + "/" + body.length);
+            exchange.sendResponseHeaders(206, body.length - from);
+            out.write(body, from, body.length - from);
+        });
+        try {
+            Path target = tmp.resolve("redirected");
+            downloadFrom(server, "/download", target, 3);
+            assertThat(Files.readAllBytes(target)).isEqualTo(body);
+            assertThat(seen).hasSize(4);
+            assertThat(seen.get(2)).startsWith("/download bytes="); // asked at the start, and
+            assertThat(seen.get(3)).matches("/signed/jdk.tar.gz bytes=[1-9]\\d*- \"v1\""); // where it led
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void aSlowDownloadStartsAgainFromWhereItGot() throws Exception {
+        byte[] body = pattern(8 << 20, 11);
+        List<String> seen = new ArrayList<>();
+        HttpServer server = scripted(seen, (call, exchange, out) -> {
+            exchange.getResponseHeaders().set("ETag", "\"v1\"");
+            if (call == 1) { // 40 KB/s: far too slow for 8 MB, so the restart comes after a second
+                exchange.sendResponseHeaders(200, body.length);
+                for (int i = 0; i < body.length; i += 4096) {
+                    out.write(body, i, Math.min(4096, body.length - i));
+                    out.flush();
+                    Thread.sleep(100);
+                }
+                return;
+            }
+            String range = exchange.getRequestHeaders().getFirst("Range");
+            int from = Integer.parseInt(range.substring("bytes=".length(), range.length() - 1));
+            exchange.getResponseHeaders().set("Content-Range", "bytes " + from + "-" + (body.length - 1) + "/" + body.length);
+            exchange.sendResponseHeaders(206, body.length - from);
+            out.write(body, from, body.length - from);
+        });
+        try (JdkHttp http = new JdkHttp(Map.of(), "jkit/test", Duration.ofSeconds(5), 1, Duration.ofSeconds(1),
+                Duration.ofSeconds(5))) {
+            Path target = tmp.resolve("slow");
+            http.download(URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/jdk.tar.gz"), target,
+                    Http.Progress.NONE);
+            assertThat(Files.readAllBytes(target)).isEqualTo(body);
+            assertThat(seen).hasSize(2);
+            assertThat(seen.get(1)).matches("/jdk.tar.gz bytes=[1-9]\\d*- \"v1\"");
+        } finally {
+            server.stop(0);
+        }
+    }
+
     @Test
     void theMinimumSpeedMustBeANumber() {
         try (JdkHttp http = new JdkHttp(Map.of("JKIT_NETWORK_MIN_SPEED", "slow"))) {

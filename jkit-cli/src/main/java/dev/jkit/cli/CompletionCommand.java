@@ -48,9 +48,63 @@ final class CompletionCommand implements Callable<Integer> {
         String comment = "  # Make alias a distinct command for completion purposes when using zsh (see [4])\n";
         // picocli tests "$BASH_VERSION" at load: with nounset (set -u) zsh stops the hook's eval there,
         // and completion never loads; ${…-} reads an unset one as empty
-        return script.replace(comment + ZSH_OPTIONS, "").replace(ZSH_OPTIONS, "")
+        return replaced(replaced(script.replace(comment + ZSH_OPTIONS, "").replace(ZSH_OPTIONS, "")
                 .replace("[ -n \"$BASH_VERSION\" ]", "[ -n \"${BASH_VERSION-}\" ]")
-                .replace("[ -n \"$ZSH_VERSION\" ]", "[ -n \"${ZSH_VERSION-}\" ]");
+                .replace("[ -n \"$ZSH_VERSION\" ]", "[ -n \"${ZSH_VERSION-}\" ]"),
+                ZSH_COMPINIT, ZSH_WAIT), BASH_COMPLETE, GUARDED_COMPLETE);
+    }
+
+    /**
+     * picocli runs compinit in zsh when compdef isn't there yet: a second compinit, a
+     * ~/.zcompdump, or compaudit's prompt when the hook line comes before the user's own
+     * compinit. jkit waits instead: at each prompt until compdef appears, then loads once.
+     */
+    static final String ZSH_COMPINIT = """
+              if ! type compdef > /dev/null; then
+                autoload -U +X compinit && compinit
+              fi
+              autoload -U +X bashcompinit && bashcompinit
+            """;
+
+    static final String ZSH_WAIT = """
+              __jkit_complete() {
+                autoload -U +X bashcompinit && bashcompinit
+                complete -F _complete_jkit -o default jkit jkit.sh jkit.bash
+              }
+              if type compdef > /dev/null 2>&1; then
+                __jkit_complete_now=1
+              else
+                # jkit doesn't run compinit: completion loads at the first prompt after yours does
+                __jkit_complete_wait() {
+                  type compdef > /dev/null 2>&1 || return 0
+                  add-zsh-hook -d precmd __jkit_complete_wait
+                  unfunction __jkit_complete_wait
+                  __jkit_complete
+                }
+                autoload -Uz add-zsh-hook && add-zsh-hook precmd __jkit_complete_wait
+              fi
+            """;
+
+    static final String BASH_COMPLETE = "complete -F _complete_jkit -o default jkit jkit.sh jkit.bash\n";
+
+    /** In bash as picocli does it; in zsh only once compdef is there (see {@link #ZSH_WAIT}). */
+    static final String GUARDED_COMPLETE = """
+            if [ -z "${ZSH_VERSION-}" ]; then
+              complete -F _complete_jkit -o default jkit jkit.sh jkit.bash
+            elif [ -n "${__jkit_complete_now-}" ]; then
+              unset __jkit_complete_now
+              __jkit_complete
+            fi
+            """;
+
+    /** {@code text} with {@code old} replaced; fails if picocli's script no longer has it, rather than changing nothing. */
+    private static String replaced(String text, String old, String with) {
+        int at = text.lastIndexOf(old);
+        if (at < 0) {
+            throw new IllegalStateException("picocli's completion script changed: no " + old.strip().lines().findFirst()
+                    .orElse(old));
+        }
+        return text.substring(0, at) + with + text.substring(at + old.length());
     }
 
     static final class CompletionShells implements Iterable<String> {
