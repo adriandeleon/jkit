@@ -271,7 +271,7 @@ class InstallerTest {
         // a key jkit doesn't know at all may be a new one
         assertThatThrownBy(() -> new Installer(home, withSignature(archive, realTemurinSignature()))
                 .install(corretto(), Http.Progress.NONE, Installer.Verification.REQUIRED))
-                .hasMessageContaining("a newer jkit may know a new key: jkit self-update");
+                .hasMessageContaining("which a newer jkit may know: jkit self-update; or pick an earlier version");
         assertThat(new Store(home).list(Tool.JDK)).isEmpty();
     }
 
@@ -432,7 +432,7 @@ class InstallerTest {
         assertThat(result.verified()).isTrue();
         assertThat(result.signedBy()).isNull();
         assertThat(result.notes()).containsExactly("note: no signature jkit can check is published for"
-                + " jdk 21.0.13+9 temurin; only its checksum was checked");
+                + " jdk 21.0.13+9 temurin; only its sha256 checksum was checked");
     }
 
     @Test

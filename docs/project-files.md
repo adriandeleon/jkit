@@ -108,8 +108,9 @@ when you leave, printing every variable they change. PowerShell doesn't switch o
 
 - Entering a project never downloads anything: a missing version stays on its shell or global
   choice, with a note to run `jkit sync`.
-- bash switches when the next prompt is drawn, so `cd app && java -version` on one line still runs
-  the old JDK. In scripts and one-liners, use `jkit exec -- java -version` instead.
+- zsh and fish switch as `cd` runs; bash switches when the next prompt is drawn, so in bash
+  `cd app && java -version` on one line still runs the old JDK. In scripts and one-liners, use
+  `jkit exec -- java -version` instead.
 - Editing the project file takes effect on the next `cd`, `jkit sync` or `jkit pin`.
 - A change to `auto_switch` in `config.toml` applies to new shells. To stop switching in a shell
   that is already open, `export JKIT_AUTO_SWITCH=0` there (`set -gx JKIT_AUTO_SWITCH 0` in fish).

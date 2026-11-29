@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
+import picocli.CommandLine;
 
 class ExecTest {
     @TempDir
@@ -278,5 +279,16 @@ class ExecTest {
         assertThat(endedBy("exit 129")).isEqualTo("0 129");
         assertThat(endedBy("kill -TERM $$")).isEqualTo("0 143");
         assertThat(endedBy("exit 3")).isEqualTo("0 3");
+    }
+
+    @Test
+    void anArgFileGoesToTheCommandAsTyped() throws Exception {
+        // picocli would put the file's lines in place of @file, and the count of words after --
+        // would then take java for a tool
+        Path argFile = Files.writeString(tmp.resolve("opts.txt"), "-Xmx1g\n-Dfoo=bar\n");
+        CommandLine.ParseResult parsed = Main.newCommandLine()
+                .parseArgs("exec", "jdk@21", "--", "java", "@" + argFile, "-version");
+        ExecCommand exec = (ExecCommand) parsed.subcommand().commandSpec().userObject();
+        assertThat(exec.args).containsExactly("jdk@21", "java", "@" + argFile, "-version");
     }
 }

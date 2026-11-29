@@ -112,8 +112,8 @@ class StatusTest {
         // jkit sync can't change a shell without the hook: pointing there again would go in circles
         Files.writeString(project.resolve("jkit.toml"), "[tools]\njdk = \"21\"\n");
         assertThat(text()).startsWith("jdk      -                       not set\n"
-                + "         jkit.toml wants jdk 21.0.9+10 temurin; this shell has none and no jkit hook to switch it: "
-                + "run one command with it: jkit exec -- <command>, or load it in new shells: " + Changes.HOOK_SETUP + "\n");
+                + "         jkit.toml wants jdk 21.0.9+10 temurin; this shell has none, and the jkit hook that would switch "
+                + "it isn't loaded (load it in new shells: " + Changes.HOOK_SETUP + "); for one command: jkit exec -- <command>\n");
     }
 
     @Test

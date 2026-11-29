@@ -417,6 +417,18 @@ class ProjectFileTest {
 
     @Test
     @DisabledOnOs(OS.WINDOWS)
+    void aProjectFileAboveAFolderOthersCanWriteIsReportedAsIgnored() throws IOException {
+        // repo/build made by a container, chmod 777: the search stops there, and status says why
+        write("home/repo/jkit.toml", "[tools]\njdk = \"21\"\n");
+        dir("home/repo/build");
+        Files.setPosixFilePermissions(tmp.resolve("home/repo/build"), PosixFilePermissions.fromString("rwxrwxrwx"));
+        assertThat(ProjectFile.find(tmp.resolve("home/repo/build"), env)).isEmpty();
+        assertThat(ProjectFile.skipped(tmp.resolve("home/repo/build"), env).orElseThrow())
+                .contains("repo/jkit.toml").contains("doesn't look above").contains("every user can write to the folder");
+    }
+
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
     void aProjectFileEveryoneCanWriteIsIgnored() throws IOException {
         write("home/p/jkit.toml", "[tools]\njdk = \"21\"\n");
         Files.setPosixFilePermissions(tmp.resolve("home/p/jkit.toml"),

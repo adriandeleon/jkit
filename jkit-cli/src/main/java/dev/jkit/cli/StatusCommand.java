@@ -160,8 +160,8 @@ final class StatusCommand implements Callable<Integer> {
                             + (s.source() == Source.NONE ? "none" : label(s.source()))
                             + (hookLoaded(ctx) ? ": jkit sync"
                                     // sync can't change a shell without the hook: say so, not "jkit sync" again
-                                    : " and no jkit hook to switch it: run one command with it: jkit exec -- <command>,"
-                                            + " or " + Changes.hookHint(ctx));
+                                    : ", and the jkit hook that would switch it isn't loaded ("
+                                            + Changes.hookHint(ctx) + "); for one command: jkit exec -- <command>");
             case GLOBAL -> switch (s.source()) {
                 case OUTSIDE -> tool.homeVariable() + " is set outside jkit and wins over the global " + tool
                         + "; remove it from your shell profile to use jkit's";

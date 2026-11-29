@@ -307,7 +307,7 @@ the same lines on stderr, under a `jkit: using …` or `jkit: left the project �
 without `--install` or `--uninstall` (`hook`'s edit your shell's startup file and `config.toml`;
 `env`'s, the user's environment variables on Windows).
 
-## `jkit install <tool>@<version> [vendor] --json`
+## `jkit install <tool>@<version> [vendor] [--dry-run] --json`
 
 ```json
 { "schemaVersion": 1, "status": "installed", "verified": true, "signedBy": "Adoptium", "behind": null,
@@ -329,6 +329,19 @@ or sha1 checksum (jkit still checks those, but they don't count as verified), or
 unless a good signature stands in for it (Corretto).
 Downloads and checksums come only over https. The first install of a tool also sets its global
 link (in `changes`), unless `--no-default`.
+
+With `--dry-run` nothing is downloaded, and the document says what would be:
+
+```json
+{ "schemaVersion": 1, "status": "would-install", "dryRun": true, "label": "jdk 21.0.9+10 temurin",
+  "url": "https://github.com/adoptium/…/OpenJDK21U-jdk_x64_linux_hotspot_21.0.9_10.tar.gz",
+  "signedBy": "Adoptium", "checksumAlgorithm": "sha256", "wouldBeDefault": false, "behind": null }
+```
+
+`status` is `would-install`, or `would-refuse` when the source publishes no checksum or signature
+jkit can check (the real install needs `--allow-unverified`); an install already there is
+`already-installed`, as without `--dry-run`. `signedBy` is whose signature the install would
+check (it is only fetched then), and `checksumAlgorithm` is null when there is no checksum.
 
 ## `jkit upgrade [tool[@major]] [vendor] [--dry-run] --json`
 

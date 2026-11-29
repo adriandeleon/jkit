@@ -37,8 +37,9 @@ import picocli.CommandLine.Parameters;
  * pointed at the line's newest build moves to the new one.
  */
 @Command(name = "upgrade",
-        description = {"Installs the newest build within each installed release:",
-                "the same major for JDKs and sbt, the same major.minor for Maven and Gradle.",
+        description = {"Installs the newest build within each installed release.",
+                "A release is the same major for JDKs and sbt, and the same major.minor",
+                "for Maven and Gradle.",
                 "A global default that pointed at the old build moves to the new one.",
                 "Old builds stay (jkit remove them).",
                 "",

@@ -53,4 +53,22 @@ class InstallCommandTest {
         assertThat(InstallCommand.isDefault(ctx, link, jdk21)).isTrue();
         assertThat(InstallCommand.isDefault(ctx, link, jdk17)).isFalse();
     }
+
+    @Test
+    void aDryRunSaysWhatWouldBeCheckedOrWhyItWouldBeRefused() {
+        Artifact zulu = new Artifact(Tool.JDK, Version.parse("21.0.9+10"), Vendor.of("zulu"),
+                URI.create("https://cdn.azul.com/jdk.tar.gz"), "jdk.tar.gz", "tar.gz", "SHA-256", "ab", false);
+        assertThat(InstallCommand.dryRunLines(zulu, false, true, Tool.JDK, "retry")).containsExactly(
+                "would install jdk 21.0.9+10 zulu from cdn.azul.com",
+                "  would check: sha256 checksum",
+                "  would be the default jdk (the first one installed)");
+        Artifact unchecked = new Artifact(Tool.JDK, Version.parse("21.0.9+10"), Vendor.of("bisheng"),
+                URI.create("https://mirror.example/jdk.tar.gz"), "jdk.tar.gz", "tar.gz", null, null, false);
+        assertThat(InstallCommand.dryRunLines(unchecked, false, true, Tool.JDK, "jkit install jdk@21 bisheng --allow-unverified"))
+                .containsExactly("would not install jdk 21.0.9+10 bisheng from mirror.example",
+                        "  nothing to check it with: no published checksum or signature; to install it anyway:"
+                                + " jkit install jdk@21 bisheng --allow-unverified");
+        assertThat(InstallCommand.dryRunLines(unchecked, true, false, Tool.JDK, "retry"))
+                .contains("  would install it unchecked (--allow-unverified)");
+    }
 }
