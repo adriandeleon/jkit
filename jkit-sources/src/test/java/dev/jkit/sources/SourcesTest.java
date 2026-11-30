@@ -700,6 +700,17 @@ class SourcesTest {
     }
 
     @Test
+    void aMajorWithOnlyEarlyAccessBuildsSaysToAddPre() {
+        // jkit install jdk@28 while only 28-ea is out: --pre, as jkit search says
+        String ea = "{\"result\":[" + pkg("e", "temurin", 28, "28-ea+3", "glibc", "") + "]}";
+        FoojaySource foojay = new FoojaySource(fake(Map.of("jdk_version=28", ea)), FoojaySource.DEFAULT_BASE);
+        assertThatThrownBy(() -> foojay.resolve(Tool.JDK, "28", Vendor.of("temurin"), Platform.LINUX_X64, false, false))
+                .isInstanceOf(JkitException.class)
+                .hasMessageContaining("temurin has no build matching jdk@28")
+                .satisfies(e -> assertThat(((JkitException) e).hints()).containsExactly("only early-access builds match jdk@28: add --pre"));
+    }
+
+    @Test
     void noMatchNamesVendorsThatHaveTheMajor() {
         String index = "{\"result\":[" + pkg("z", "zulu", 22, "22.0.2+9", "glibc", "") + "]}";
         FoojaySource foojay = new FoojaySource(fake(Map.of(

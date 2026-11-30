@@ -184,6 +184,12 @@ class HookInstallTest {
         // and two that source each other don't loop
         Files.writeString(user.resolve(".profile"), ". ~/.bash_profile\n");
         assertThat(HookCommand.profileWithoutBashrc(user)).isEqualTo(".bash_profile");
+        // a .profile only named, not sourced, doesn't count, though it loads ~/.bashrc
+        Files.writeString(user.resolve(".profile"), ". ~/.bashrc\n");
+        Files.writeString(user.resolve(".bash_profile"), "export PATH=$HOME/.profile.d/bin:$PATH\necho \"see .profile\"\n");
+        assertThat(HookCommand.profileWithoutBashrc(user)).isEqualTo(".bash_profile");
+        Files.writeString(user.resolve(".bash_profile"), "if [ -f \"$HOME/.profile\" ]; then source \"$HOME/.profile\"; fi\n");
+        assertThat(HookCommand.profileWithoutBashrc(user)).isNull();
     }
 
     @Test

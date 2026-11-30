@@ -69,6 +69,31 @@ class ErrorsTest {
     }
 
     @Test
+    void anOtherToolsCommandHintCarriesTheVersionTyped() {
+        for (String[] c : new String[][] {{"global 17", "the default for new shells: jkit use jdk@17 --global"},
+                {"uninstall java 21.0.5-tem", "to remove one: jkit remove jdk@21.0.5 temurin"},
+                {"local maven@3.9.9", "for this project: jkit pin maven@3.9.9"},
+                {"rm frob", "to remove one: jkit remove jdk@21"}}) {
+            String[] args = c[0].split(" ");
+            CommandLine cli = new CommandLine(new Main());
+            CommandLine.ParameterException ex = catchThrowableOfType(CommandLine.ParameterException.class,
+                    () -> cli.parseArgs(args));
+            assertThat(Main.usageError(ex, List.of(args)).hints()).first().isEqualTo(c[1]);
+        }
+    }
+
+    @Test
+    void anUnknownCommandWithJsonIsReportedAsUnknownNotAsMissingJson() {
+        CommandLine cli = new CommandLine(new Main());
+        String[] args = Main.jsonAfterCommand(new String[] {"--json", "uninstall"});
+        CommandLine.ParameterException ex = catchThrowableOfType(CommandLine.ParameterException.class,
+                () -> cli.parseArgs(args));
+        JkitException e = Main.usageError(ex, List.of(args));
+        assertThat(e.getMessage()).isEqualTo("'uninstall' isn't a jkit command");
+        assertThat(e.hints()).first().isEqualTo("to remove one: jkit remove jdk@21");
+    }
+
+    @Test
     void jkitErrorsPassThrough() {
         JkitException original = new JkitException(3, "no installed JDK matches 25");
         assertThat(Errors.describe(original)).isSameAs(original);

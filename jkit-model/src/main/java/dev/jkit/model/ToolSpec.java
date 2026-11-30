@@ -75,6 +75,21 @@ public record ToolSpec(Tool tool, String version) {
         return new ToolSpec(tool, version);
     }
 
+    /**
+     * {@code tool@typed}: how a version typed after a space ({@code jkit use jdk 21}) is written,
+     * with SDKMAN's vendor suffix taken apart, so {@code 21.0.5-tem} becomes
+     * {@code jdk@21.0.5 temurin} rather than a spec that is refused in turn.
+     */
+    public static String atForm(Tool tool, String typed) {
+        String text = typed.trim();
+        Version.Stray stray = tool.hasVendors() ? Version.stray(text) : null;
+        if (stray == null) {
+            return tool.id() + "@" + text;
+        }
+        return tool.id() + "@" + stray.base() + (stray.vendor() == null ? "" : " " + stray.vendor())
+                + (stray.fx() ? " --fx" : "");
+    }
+
     /** The feature-release number (first component), or -1 for "newest". */
     public int major() {
         if (version == null) {

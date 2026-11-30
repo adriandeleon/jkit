@@ -5,6 +5,7 @@ import dev.jkit.model.JkitException;
 import dev.jkit.model.Platform;
 import dev.jkit.model.Suggest;
 import dev.jkit.model.Tool;
+import dev.jkit.model.ToolSpec;
 import dev.jkit.model.Vendor;
 import dev.jkit.model.Version;
 import dev.jkit.model.Visible;
@@ -448,7 +449,7 @@ public final class FoojaySource {
                 : source + " '" + typed + "' is not a known JDK vendor";
         List<String> hints = new ArrayList<>();
         if (Version.looksLikeVersion(typed)) {
-            hints.add("a version goes after @, not a space: jdk@" + typed.trim());
+            hints.add("a version goes after @, not a space: " + ToolSpec.atForm(Tool.JDK, typed));
         } else if (guess != null) {
             hints.add("did you mean: " + guess + "?");
         }
@@ -504,7 +505,7 @@ public final class FoojaySource {
                     .toList();
         }
         if (candidates.isEmpty()) {
-            throw noMatch(tool, versionSpec, vendor, platform, fx, major);
+            throw noMatch(tool, versionSpec, vendor, platform, fx, pre, major);
         }
         // Take the newest build that can be downloaded directly, since some vendors list builds
         // behind a licence form. Try at most MAX_LOOKUPS: each is a request, and a hostile list
@@ -639,9 +640,20 @@ public final class FoojaySource {
      * with builds of the major instead of claiming nobody has the version.
      */
     private JkitException noMatch(Tool tool, String spec, Vendor vendor, Platform platform,
-                                  boolean fx, int major) {
+                                  boolean fx, boolean pre, int major) {
         String what = tool.id() + (spec == null ? "" : "@" + spec);
         String message = vendor + " has no build matching " + what + " for " + platform;
+        if (!pre && spec != null) {
+            try {
+                // jdk@28 while only 28-ea builds are out: --pre is the answer, as search says
+                if (builds(major, vendor, platform, fx, true).stream()
+                        .anyMatch(p -> p.version().isPreRelease() && p.version().matches(spec))) {
+                    return new JkitException(message, "only early-access builds match " + what + ": add --pre");
+                }
+            } catch (IOException | JkitException ignored) {
+                // the other hints then
+            }
+        }
         try {
             TreeSet<String> others = new TreeSet<>();
             TreeSet<String> withMajor = new TreeSet<>();

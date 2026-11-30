@@ -424,7 +424,9 @@ final class HookCommand implements Callable<Integer> {
             return true;
         }
         for (String other : LOGIN_PROFILES) {
-            if (Pattern.compile("(?<![\\w.])" + Pattern.quote(other) + "\\b").matcher(text).find()) {
+            // sourced (. ~/.profile, source "$HOME/.profile"), not merely named (PATH=$HOME/.profile.d/bin)
+            if (Pattern.compile("(?:^|[\\s;&|({])(?:\\.|source)\\s+[\"']?(?:[^\\s\"';]*/)?" + Pattern.quote(other)
+                    + "[\"']?(?![\\w.])", Pattern.MULTILINE).matcher(text).find()) {
                 Boolean loads = loadsBashrc(userHome, other, seen);
                 if (loads == null || loads) {
                     return loads;

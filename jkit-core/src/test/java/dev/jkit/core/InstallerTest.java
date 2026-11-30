@@ -466,8 +466,13 @@ class InstallerTest {
                 Thread.sleep(200);
                 Path out = Files.createDirectories(theirs.resolve("out/jdk"));
                 Store.writeMarker(out, installed, build.url().toString(), true);
-                Files.createDirectories(installed.home().getParent());
-                Files.move(out, installed.home());
+                // under the install lock, as Installer moves a build into place: without it the
+                // waiter could look for the build just before the move and for this work folder
+                // just after it is gone, and download it after all
+                try (var _ = new Store(home, line -> { }).lock()) {
+                    Files.createDirectories(installed.home().getParent());
+                    Files.move(out, installed.home());
+                }
                 WorkDirs.remove(theirs);
                 Fs.deleteRecursively(theirs);
             } catch (Exception e) {
@@ -491,8 +496,9 @@ class InstallerTest {
             other.start();
             Installer.Result result = new Installer(home, counting, said::add).install(build, Http.Progress.NONE,
                     Installer.Verification.REQUIRED);
-            assertThat(said).containsExactly("another jkit is installing " + build.label()
-                    + "; waiting for it to finish… (Ctrl-C to stop)");
+            // said once; a wait for the lock while the other one moves its build in may come too
+            assertThat(said).filteredOn(line -> line.startsWith("another jkit is installing")).containsExactly(
+                    "another jkit is installing " + build.label() + "; waiting for it to finish… (Ctrl-C to stop)");
             assertThat(result.fresh()).isFalse();
             assertThat(downloads[0]).isZero();
         } finally {

@@ -4,6 +4,8 @@ import dev.jkit.core.WorkDirs;
 import dev.jkit.model.JkitException;
 import dev.jkit.model.Suggest;
 import dev.jkit.model.Tool;
+import dev.jkit.model.ToolSpec;
+import dev.jkit.model.Version;
 import dev.jkit.model.Visible;
 import java.io.File;
 import java.io.PrintStream;
@@ -329,7 +331,10 @@ public final class Main implements Runnable {
         String unknown = exec ? null : unknownOption(cmd, args);
         boolean json = ex instanceof CommandLine.UnmatchedArgumentException u && u.getUnmatched().contains(JsonOut.FLAG)
                 || JsonOut.FLAG.equals(unknown);
-        if (json && cmd.getCommandSpec().findOption(JsonOut.FLAG) == null) {
+        // jkit uninstall --json: that the command is unknown, not that jkit itself has no --json
+        boolean unknownCommand = ex instanceof CommandLine.UnmatchedArgumentException um && !cmd.getSubcommands().isEmpty()
+                && !um.getUnmatched().isEmpty() && !um.getUnmatched().getFirst().startsWith("-");
+        if (json && !unknownCommand && cmd.getCommandSpec().findOption(JsonOut.FLAG) == null) {
             // jkit --json exec -- true: exec's output is the command's own
             message = name + " has no --json" + (exec ? ": what it prints is the command's own" : "");
         } else if (unknown != null) {
@@ -348,7 +353,9 @@ public final class Main implements Runnable {
                             + String.join(" ", words.stream().map(w -> "'" + w + "'").toList());
             String alias = command && cmd.getParent() == null ? OTHER_TOOLS_WORDS.get(words.getFirst().toLowerCase(Locale.ROOT)) : null;
             if (alias != null) {
-                hints.add(alias);
+                // jkit global 17, jkit uninstall java 21.0.5-tem: the hint with what was typed
+                String typed = typedSpec(words.subList(1, words.size()));
+                hints.add(typed == null ? alias : alias.replace("jdk@21", typed));
             } else if (command) {
                 // only a near miss (isntall, staus), not picocli's guess, which maps uninstall to install
                 List<String> names = cmd.getSubcommands().entrySet().stream()
@@ -387,6 +394,30 @@ public final class Main implements Runnable {
         }
         hints.add("more: " + name + " --help");
         return new JkitException(CommandLine.ExitCode.USAGE, message, hints.toArray(String[]::new));
+    }
+
+    /**
+     * The tool and version in the words after another tool's command word, as jkit writes them:
+     * {@code 17} is {@code jdk@17}, {@code java 21.0.5-tem} is {@code jdk@21.0.5 temurin},
+     * {@code maven@3.9} stays; null when they name none.
+     */
+    static String typedSpec(List<String> words) {
+        List<String> rest = words.stream().filter(w -> !w.startsWith("-")).toList();
+        if (rest.isEmpty()) {
+            return null;
+        }
+        String first = rest.getFirst().trim();
+        int at = first.indexOf('@');
+        if (at > 0) {
+            return Tool.find(first.substring(0, at)).isPresent() && Version.looksLikeVersion(first.substring(at + 1))
+                    ? first : null;
+        }
+        if (Version.looksLikeVersion(first)) {
+            return ToolSpec.atForm(Tool.JDK, first);
+        }
+        Tool tool = Tool.find(first).orElse(null);
+        return tool != null && rest.size() > 1 && Version.looksLikeVersion(rest.get(1))
+                ? ToolSpec.atForm(tool, rest.get(1)) : null;
     }
 
     /**
