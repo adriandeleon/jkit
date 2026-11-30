@@ -45,7 +45,7 @@ class ResolveTest {
     void aVersionTypedAsAVendorIsABadArgumentWithTheAtForm() {
         // jkit use jdk 21, as sdk use java 21 has it: not "no JDK from vendor 21", exit 3
         Context ctx = Context.forEnv(Map.of("JKIT_HOME", home.toString()));
-        for (String typed : List.of("21", "17.0.9", "lts")) {
+        for (String typed : List.of("21", "17.0.9", "lts", "latest")) {
             assertThatThrownBy(() -> Resolve.vendor(ctx, new ToolSpec(Tool.JDK, null), typed))
                     .isInstanceOf(JkitException.class)
                     .satisfies(e -> {
@@ -54,6 +54,94 @@ class ResolveTest {
                     });
         }
         assertThat(Resolve.vendor(ctx, new ToolSpec(Tool.JDK, null), "zulu")).isEqualTo(Vendor.of("zulu"));
+    }
+
+    @Test
+    void anSdkmanIdTypedAfterASpaceGetsTheFormThatWorks() {
+        // jkit use java 21.0.5-tem: jdk@21.0.5 temurin, not jdk@21.0.5-tem, which is refused in turn
+        Context ctx = Context.forEnv(Map.of("JKIT_HOME", home.toString()));
+        assertThatThrownBy(() -> Resolve.vendor(ctx, new ToolSpec(Tool.JDK, null), "21.0.5-tem"))
+                .satisfies(e -> assertThat(((JkitException) e).hints())
+                        .containsExactly("a version goes after @, not a space: jdk@21.0.5 temurin"));
+        assertThat(ToolSpec.atForm(Tool.JDK, "21.0.5.fx-zulu")).isEqualTo("jdk@21.0.5 zulu --fx");
+        assertThat(ToolSpec.atForm(Tool.MAVEN, "3.9.9")).isEqualTo("maven@3.9.9");
+    }
+
+    @Test
+    void aMistypedVendorIsAnUnknownVendorOnceTheVendorListIsCached() throws Exception {
+        install("21.0.5", false);
+        Context ctx = Context.forEnv(Map.of("JKIT_HOME", home.toString()));
+        ToolSpec spec = ToolSpec.parse("jdk@21");
+        // nothing cached: SDKMAN's names are known all the same, other words get the install hint
+        assertThatThrownBy(() -> Resolve.installed(ctx, spec, Vendor.of("amzn"), "amzn", false))
+                .satisfies(e -> {
+                    assertThat(((JkitException) e).exitCode()).isEqualTo(2);
+                    assertThat(((JkitException) e).hints()).containsExactly("SDKMAN's amzn is corretto here: jkit use jdk@21 corretto");
+                });
+        assertThatThrownBy(() -> Resolve.installed(ctx, spec, Vendor.of("tmeurin"), "tmeurin", false))
+                .satisfies(e -> assertThat(((JkitException) e).exitCode()).isEqualTo(JkitException.NOT_INSTALLED));
+        String distributions = """
+                {"result":[{"api_parameter":"zulu","synonyms":["zulu"]},
+                {"api_parameter":"temurin","synonyms":["temurin","adoptium"]},
+                {"api_parameter":"corretto","synonyms":["corretto"]}]}""";
+        foojay(distributions).requireKnown(Vendor.of("zulu"), "zulu", "");
+        assertThatThrownBy(() -> Resolve.installed(ctx, spec, Vendor.of("tmeurin"), "tmeurin", false))
+                .satisfies(e -> {
+                    assertThat(((JkitException) e).exitCode()).isEqualTo(2);
+                    assertThat(e.getMessage()).contains("unknown JDK vendor 'tmeurin'");
+                    assertThat(((JkitException) e).hints()).contains("did you mean: temurin?");
+                });
+        // a known vendor with nothing installed still gets the install hint
+        assertThatThrownBy(() -> Resolve.installed(ctx, spec, Vendor.of("corretto"), "corretto", false))
+                .satisfies(e -> assertThat(((JkitException) e).hints()).anyMatch(h -> h.contains("jkit install jdk@21 corretto")));
+    }
+
+    private FoojaySource foojay(String answerJson) {
+        Http answer = new Http() {
+            @Override
+            public String get(URI uri) {
+                return answerJson;
+            }
+
+            @Override
+            public void download(URI uri, Path target, Progress progress) {
+                throw new UnsupportedOperationException();
+            }
+        };
+        return new FoojaySource(new CachingHttp(answer, home.resolve("index"),
+                Duration.ofHours(24), Clock.systemUTC(), false, false), FoojaySource.DEFAULT_BASE);
+    }
+
+    @Test
+    void theCalendarKeepsAnOldListFromCallingARealReleaseUnreleased() {
+        java.time.LocalDate april2027 = java.time.LocalDate.of(2027, 4, 1);
+        // saved before 28 came out in March: 28 may well be out, so nothing is claimed
+        assertThat(Resolve.unreleased(28, List.of(27, 26, 25), april2027)).isNull();
+        // 29 has early-access builds then, 30 nothing at all; the newest isn't named from an old list
+        assertThat(Resolve.unreleased(29, List.of(27, 26, 25), april2027))
+                .isEqualTo("there is no JDK 29 release yet; early-access builds: jkit search jdk@29 --pre");
+        assertThat(Resolve.unreleased(30, List.of(27, 26, 25), april2027))
+                .isEqualTo("there is no JDK 30 release yet; see them all: jkit search jdk");
+        assertThat(Resolve.unreleased(29, List.of(28, 27), april2027))
+                .isEqualTo("there is no JDK 29 release yet (the newest is 28); early-access builds: jkit search jdk@29 --pre");
+        assertThat(Resolve.unreleased(22, List.of(28, 27, 21), april2027)).startsWith("there is no JDK 22 release;");
+    }
+
+    @Test
+    void earlyAccessBuildsOfTheReleaseAfterNextStartWhenTheNextOneForks() {
+        // in November 2026 27 is out and only 28 is in early access...
+        assertThat(Resolve.earlyAccessBy(java.time.LocalDate.of(2026, 11, 29))).isEqualTo(28);
+        // ...28 forks in December, so 29's builds start
+        assertThat(Resolve.earlyAccessBy(java.time.LocalDate.of(2026, 12, 10))).isEqualTo(29);
+        assertThat(Resolve.earlyAccessBy(java.time.LocalDate.of(2027, 2, 28))).isEqualTo(29);
+        assertThat(Resolve.earlyAccessBy(java.time.LocalDate.of(2027, 4, 1))).isEqualTo(29);
+        assertThat(Resolve.earlyAccessBy(java.time.LocalDate.of(2027, 7, 1))).isEqualTo(30);
+        assertThat(Resolve.unreleased(29, List.of(27), java.time.LocalDate.of(2026, 11, 29)))
+                .isEqualTo("there is no JDK 29 release yet (the newest is 27); see them all: jkit search jdk");
+        assertThat(Resolve.unreleased(28, List.of(27), java.time.LocalDate.of(2026, 11, 29))).endsWith("jdk@28 --pre");
+        // offline with nothing cached: only what the calendar rules out
+        assertThat(Resolve.unreleased(29, null, java.time.LocalDate.of(2026, 11, 29))).isNotNull();
+        assertThat(Resolve.unreleased(28, null, java.time.LocalDate.of(2026, 11, 29))).isNull();
     }
 
     @Test

@@ -58,7 +58,9 @@ jkit() {
   JKIT_ENV_FILE="$__jkit_env" __jkit_run "$@"
   __jkit_rc=$?
   # shellcheck source=/dev/null  # the environment changes jkit wrote just now
-  [ -s "$__jkit_env" ] && . "$__jkit_env"
+  # then forget where java was found: a first global link leaves PATH as it was, and bash and zsh
+  # would keep running the java they found before it
+  [ -s "$__jkit_env" ] && . "$__jkit_env" && hash -r
   rm -f "$__jkit_env"
   __jkit_last_env=
   return $__jkit_rc

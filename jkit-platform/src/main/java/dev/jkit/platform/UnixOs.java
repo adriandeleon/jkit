@@ -48,7 +48,7 @@ final class UnixOs implements OsServices {
             case "bash", "zsh" -> Hooks.posix(shell, root, self);
             case "fish" -> Hooks.fish(root, self);
             case "pwsh", "powershell" -> Hooks.powershell(root, self);
-            default -> throw new JkitException("unsupported shell: " + shell,
+            default -> throw new JkitException(2, "unsupported shell: " + shell,
                     "shells: bash, zsh, fish, pwsh");
         };
     }

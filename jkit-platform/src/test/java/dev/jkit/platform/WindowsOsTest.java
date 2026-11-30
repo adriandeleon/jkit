@@ -27,6 +27,7 @@ class WindowsOsTest {
     void aUnixShellsHookSaysHowToTakeItOut() {
         assertThatThrownBy(() -> new WindowsOs().hook("bash", Path.of("root"), null))
                 .isInstanceOf(JkitException.class).hasMessage("unsupported shell on Windows: bash")
+                .satisfies(e -> assertThat(((JkitException) e).exitCode()).isEqualTo(2))
                 .satisfies(e -> assertThat(((JkitException) e).hints())
                         .contains("if your bash startup file runs this, take it out: jkit hook bash --uninstall"));
         assertThatThrownBy(() -> new WindowsOs().hook("nu", Path.of("root"), null))

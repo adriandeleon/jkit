@@ -100,6 +100,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`java` and `JAVA_HOME` no longer drift apart.** After `export JAVA_HOME=/opt/jdk11
   PATH=/opt/jdk11/bin:$PATH` over a `jkit use jdk@21`, switching another tool put jkit's 21 back
   ahead of it on `PATH`. A `*_HOME` you changed by hand now keeps its tool's place on `PATH`.
+  And the first global default (`jkit install` or `jkit use … --global` with none set yet) now
+  reaches `java` in the shell it ran in: bash and zsh kept running the `java` they had found
+  before it, as jkit's folder was on `PATH` already; the hook now runs `hash -r` after jkit.
 - **A project file hidden by a folder others can write to is reported.** In a folder another user
   owns or every user can write to (a `build/` a container made), jkit doesn't look further up;
   `status`, `sync` and `doctor` now say which project file above was ignored and why.
@@ -122,11 +125,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A version typed after a space is a usage error everywhere.** `jkit use jdk 21`, as
   `sdk use java 21` reads, looked for a vendor named 21 and exited 3, with an install hint that
   failed too; `use`, `exec` and `remove` now say `a version goes after @, not a space: jdk@21`
-  and exit 2, as `install` and `pin` did.
+  and exit 2, as `install` and `pin` did; `latest` too (`jdk@latest`). An SDKMAN id typed so
+  gets the form that works (`jdk@21.0.5 temurin` for `21.0.5-tem`), and a vendor typo
+  (`jkit use jdk tem`) is an unknown vendor with a "did you mean" once foojay's vendor list is
+  cached, or for SDKMAN's names (`tem`, `amzn`) at any time, instead of an install hint that failed.
 - **An unknown command points to jkit's own.** The words SDKMAN, mise and jenv use get jkit's
   command for them (`uninstall`, `rm`: `jkit remove`; `ls`: `jkit list`; `global`, `default`:
   `jkit use … --global`; `local`: `jkit pin`; `current`, `which`: `jkit status`); otherwise only a
-  near miss is suggested, not picocli's guesses (`uninstall` used to suggest `install`).
+  near miss is suggested, not picocli's guesses (`uninstall` used to suggest `install`). The hint
+  carries what was typed (`jkit global 17`: `jkit use jdk@17 --global`), and with `--json` the
+  error is still that the command is unknown, not that jkit has no `--json`.
+- **A JDK released since the cached list was saved is no longer called unreleased.** The list of
+  releases stays cached however old it is, so in March a list from February said JDK 28 had
+  no release yet; the calendar now decides as well. Early-access hints follow the release
+  schedule (the release after next has builds only once the next one forks), and
+  `jkit install jdk@28` with only early-access builds out says to add `--pre`, as `search` does.
 - Usage errors read like the rest of jkit: `'isntall' isn't a jkit command`, `'bogus' isn't a
   jkit config command`, `unknown option: '--bogus'`, `jkit config set needs <value>`, instead of
   picocli's `Unmatched arguments from index 0: …`.
@@ -140,7 +153,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `jkit self-update` or an earlier version; `jkit --help` no longer cuts `upgrade`'s
   description off at a colon; `status` suggests a release, not an early-access build, as the
   default to set; a JDK release years away isn't offered for install even with nothing cached;
-  and `--json` hints are free of the text output's column padding.
+  `--json` hints are free of the text output's column padding; `jkit hook tcsh` exits 2, as
+  docs/json.md says for an unknown shell; `jkit doctor`'s login-profile check counts a
+  `~/.profile` only when `~/.bash_profile` sources it, not when it merely names it; and the
+  README's Uninstall section says to run `jkit toolchains --maven --gradle --remove` first.
 
 ## [0.6.0] - 2026-11-27
 

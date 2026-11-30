@@ -207,9 +207,13 @@ and with auto-switch on, bash, zsh and fish switch on `cd`. See
 
 ```bash
 jkit hook --uninstall          # takes the block out of your shell's startup file
+jkit toolchains --maven --gradle --remove   # only if you ran jkit toolchains: its entries in ~/.m2 and ~/.gradle
 rm -rf ~/.jkit                 # every install, link and setting
 brew uninstall jkit            # or: sudo apt remove jkit, sudo dnf remove jkit, winget uninstall AdrianDeLeon.jkit
 ```
+
+A `jkit` you installed by hand or with the install script goes with `rm` instead of a package
+manager; after a `jkit self-update`, also delete the `jkit.old` it keeps beside it.
 
 On Windows, first run `jkit env --uninstall` if you ran `jkit env --install`, and take the
 `jkit hook pwsh | Out-String | Invoke-Expression` line out of your `$PROFILE`; then delete
