@@ -351,7 +351,7 @@ public final class FoojaySource {
         if (pinned && !onVendorHost(vendor, download, pkg.fileName())) {
             String unsigned = SIGNING_VENDORS.contains(vendor) ? " builds the vendor didn't sign"
                     : " builds, which jkit has no key to check,";
-            throw new JkitException(base.getHost() + " lists the download of " + pkg.vendor() + " "
+            throw new OffVendorHost(base.getHost() + " lists the download of " + pkg.vendor() + " "
                     + pkg.version() + " at " + Visible.of(download.toString()) + ", not on "
                     + vendorHost(vendor) + "; refusing it", mirror
                     ? "jkit downloads " + pkg.vendor() + unsigned + " only from there: your foojay"
@@ -862,8 +862,9 @@ public final class FoojaySource {
     }
 
     /**
-     * A build foojay lists with a download off its vendor's own host (GraalVM CE's dev builds on
-     * graalvm-ce-dev-builds): jkit won't download it, so search shows it as not installable.
+     * A build foojay lists with a download off its vendor's own host (Oracle GraalVM's early-access
+     * builds on github.com), or with no place for its signature: jkit won't download it, so search
+     * shows it as not installable.
      */
     public static final class OffVendorHost extends JkitException {
         OffVendorHost(String message, String hint) {
@@ -940,6 +941,16 @@ public final class FoojaySource {
             return m.group(1);
         }
         return distributionVersion.isEmpty() ? "0" : distributionVersion;
+    }
+
+    /**
+     * Whether a GraalVM build is one of Oracle's interim feature releases (25i6, distribution_version
+     * 25.6.5.1), which come out next to the LTS update of the same JDK (25.0.5.1). Both are the same
+     * version to jkit, so one has to go: the LTS update stays, as jdk@25 asks for the LTS line.
+     */
+    static boolean interim(String distribution, Version number) {
+        return (distribution.equals("graalvm") || distribution.equals("graalvm_community"))
+                && number.partCount() > 1 && number.part(1) != 0;
     }
 
     private List<Pkg> packages(Platform platform, String extra, boolean fx) throws IOException {
@@ -1019,7 +1030,11 @@ public final class FoojaySource {
             Pkg existing = byKey.get(key);
             // a recovered version's distribution_version is the garbled one: not a respin number
             Version number = Version.parse(respin(distribution, pkg.fileName(), recovered ? "" : own));
-            int newer = existing == null ? 1 : number.compareTo(respin.get(key));
+            int newer = existing == null ? 1 : Boolean.compare(interim(distribution, respin.get(key)),
+                    interim(distribution, number));
+            if (newer == 0) {
+                newer = number.compareTo(respin.get(key));
+            }
             if (newer > 0 || newer == 0 && !existing.archiveType().equals(preferred) && pkg.archiveType().equals(preferred)) {
                 byKey.put(key, pkg);
                 respin.put(key, number);

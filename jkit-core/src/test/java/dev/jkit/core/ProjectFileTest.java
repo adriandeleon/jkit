@@ -428,12 +428,23 @@ class ProjectFileTest {
 
     @Test
     void aJkitTomlSaysWhichPinsOfTheOtherFilesItHides() throws IOException {
-        Path sdkmanrc = write("home/s/.sdkmanrc", "java=21.0.5-tem\nmaven=3.9.9\n");
+        write("home/s/.sdkmanrc", "java=21.0.5-tem\nmaven=3.9.9\n");
         write("home/s/jkit.toml", "[tools]\njdk = \"21\"\n");
         ProjectSpec spec = find("home/s");
         assertThat(spec.tools()).containsOnlyKeys(Tool.JDK);
-        assertThat(spec.warnings()).singleElement().asString().startsWith(sdkmanrc + ": not read, jkit.toml")
-                .contains("maven 3.9.9 doesn't apply").contains("jkit pin maven@3.9.9 --here");
+        assertThat(spec.warnings()).singleElement().asString()
+                .startsWith(tmp.resolve("home/s/jkit.toml") + " decides here, so the maven 3.9.9 in .sdkmanrc doesn't apply")
+                .endsWith("(to keep it: jkit pin maven@3.9.9)"); // no --here: from a subfolder it would hide this toml
+    }
+
+    @Test
+    void aPinTheOtherFilesRepeatIsWarnedAboutOnce() throws IOException {
+        write("home/t/.sdkmanrc", "maven=3.9.9\n");
+        write("home/t/.tool-versions", "maven 3.9.8\n");
+        write("home/t/jkit.toml", "[tools]\njdk = \"21\"\n");
+        assertThat(find("home/t").warnings()).singleElement().asString()
+                .contains("the maven 3.9.9 in .sdkmanrc and .tool-versions doesn't apply")
+                .contains("jkit pin maven@3.9.9)");
     }
 
     @Test

@@ -216,8 +216,11 @@ final class SearchCommand implements Callable<Integer> {
                 noMatch(ctx, vendor.name(), onlyPreReleases(() -> foojay.builds(spec.major(), vendor, ctx.platform, fx, true)
                         .stream().map(Pkg::version).toList())
                         ? preHint()
-                        : "jkit search " + spec.tool().id() + "@" + spec.major() + " " + vendor.name()
-                                + " lists its " + spec.major() + " builds");
+                        : spec.version().equals(String.valueOf(spec.major()))
+                                // jkit search jdk@26 graalvm-ce: no 26 at all, so not this command again
+                                ? "jkit search " + spec.tool().id() + " " + vendor.name() + " lists the releases it has"
+                                : "jkit search " + spec.tool().id() + "@" + spec.major() + " " + vendor.name()
+                                        + " lists its " + spec.major() + " builds");
                 return;
             }
             Map<Pkg, Verdict> verdicts = verdicts(ctx, foojay, builds, true);

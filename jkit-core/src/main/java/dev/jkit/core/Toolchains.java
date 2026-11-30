@@ -66,7 +66,10 @@ public final class Toolchains {
      */
     public static List<Installed> order(List<Installed> jdks, Vendor defaultVendor) {
         List<Installed> sorted = new ArrayList<>(jdks);
-        sorted.sort(Comparator.comparingInt(Installed::major).reversed()
+        // a JDK filed under a garbled version (v0.6.0's 25.4.4.1 graalvm-ce) after every real one,
+        // as jkit use takes it
+        sorted.sort(Comparator.comparing((Installed i) -> !Store.plausible(i))
+                .thenComparing(Comparator.comparingInt(Installed::major).reversed())
                 .thenComparing(i -> !Objects.equals(i.vendor(), defaultVendor))
                 .thenComparing(Installed::fx)
                 .thenComparing(Installed::version, Comparator.reverseOrder())

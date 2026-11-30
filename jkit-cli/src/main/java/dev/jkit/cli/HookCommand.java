@@ -18,8 +18,10 @@ import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.concurrent.Callable;
@@ -389,22 +391,47 @@ final class HookCommand implements Callable<Integer> {
     /**
      * The login profile bash reads (the first of ~/.bash_profile, ~/.bash_login, ~/.profile that
      * exists) when it doesn't load ~/.bashrc, so login shells (ssh, macOS Terminal) don't get the
-     * hook; null when it does, or there is none.
+     * hook; null when it does, or can't be read. A profile that sources another of these files
+     * ({@code . ~/.profile}) loads ~/.bashrc when that one does.
      */
     static String profileWithoutBashrc(Path userHome) {
-        for (String name : List.of(".bash_profile", ".bash_login", ".profile")) {
-            Path profile = userHome.resolve(name);
-            if (Files.isRegularFile(profile)) {
-                try {
-                    // a commented-out ". ~/.bashrc" doesn't load it
-                    return uncommented(Files.readString(profile, charsetOf(profile))).contains(".bashrc") ? null : name;
-                } catch (IOException e) {
-                    return null;
-                }
+        for (String name : LOGIN_PROFILES) {
+            if (Files.isRegularFile(userHome.resolve(name))) {
+                Boolean loads = loadsBashrc(userHome, name, new HashSet<>());
+                return loads == null || loads ? null : name;
             }
         }
         // none at all (macOS's default): a login shell reads only system files, not ~/.bashrc
         return ".bash_profile";
+    }
+
+    private static final List<String> LOGIN_PROFILES = List.of(".bash_profile", ".bash_login", ".profile");
+
+    /** Whether {@code name} loads ~/.bashrc, itself or through another login profile; null when unreadable. */
+    private static Boolean loadsBashrc(Path userHome, String name, Set<String> seen) {
+        Path profile = userHome.resolve(name);
+        if (!seen.add(name) || !Files.isRegularFile(profile)) {
+            return false;
+        }
+        String text;
+        try {
+            // a commented-out ". ~/.bashrc" doesn't load it
+            text = uncommented(Files.readString(profile, charsetOf(profile)));
+        } catch (IOException e) {
+            return null;
+        }
+        if (text.contains(".bashrc")) {
+            return true;
+        }
+        for (String other : LOGIN_PROFILES) {
+            if (Pattern.compile("(?<![\\w.])" + Pattern.quote(other) + "\\b").matcher(text).find()) {
+                Boolean loads = loadsBashrc(userHome, other, seen);
+                if (loads == null || loads) {
+                    return loads;
+                }
+            }
+        }
+        return false;
     }
 
     /**

@@ -72,7 +72,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   teammates would get different JDKs. `jkit pin jdk@lts` writes the newest LTS's number.
 - **A `jkit.toml` says which pins it hides.** With a `jkit.toml` in a folder, jkit doesn't read
   the folder's `.sdkmanrc`, `.tool-versions` or `.java-version` at all; each pin of theirs that
-  the `jkit.toml` doesn't repeat now gets a warning, with the `jkit pin … --here` that keeps it.
+  the `jkit.toml` doesn't repeat now gets one warning, with the `jkit pin …` that keeps it.
 - **`jkit remove` refuses a build a running program uses** (a java, a Gradle daemon, mvn), as
   `jkit prune` keeps them; `--force` removes it anyway. Running programs are found by the paths in
   their command lines and, on Linux, the folder they run in: a best effort.
@@ -95,8 +95,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the newest 25. jkit now reads the version from the build's file name, skips GraalVM CE's
   early-access dev builds, and finds the newest build (25.0.5.1) for `install`, `upgrade` and
   `search` alike. A build already installed under a garbled version (v0.6.0 installed GraalVM CE
-  25.0.4.1 as 25.4.4.1) ranks below every real one, so `use`, `exec`, `prune` and the links take
-  a real build first; `jkit doctor` points it out and says how to remove it.
+  25.0.4.1 as 25.4.4.1) ranks below every real one, so `use`, `exec`, `prune`, the links and the
+  toolchains files take a real build first; `jkit doctor` points it out and says how to remove it.
 - **`java` and `JAVA_HOME` no longer drift apart.** After `export JAVA_HOME=/opt/jdk11
   PATH=/opt/jdk11/bin:$PATH` over a `jkit use jdk@21`, switching another tool put jkit's 21 back
   ahead of it on `PATH`. A `*_HOME` you changed by hand now keeps its tool's place on `PATH`.
@@ -106,15 +106,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`jkit hook --install` checks that `jkit` is on PATH.** The hook runs only when the shell finds
   `jkit`, so one installed from an unpacked archive did nothing in new shells, silently.
 - **`jkit doctor` after `jkit hook --install`** says to open a new shell (or `eval` the hook in
-  this one), not to install the hook again; when bash's login profile doesn't load `~/.bashrc`
-  (or there is none, as on macOS), it says what to add, since ssh and macOS Terminal open login
-  shells.
+  this one), not to install the hook again; when bash's login profile doesn't load `~/.bashrc`,
+  itself or through `~/.profile` (or there is none, as on macOS), it adds what to put in it, since
+  ssh and macOS Terminal open login shells.
 - **`jkit env --install` on Windows reads `%USERPROFILE%` references.** An existing
   `%USERPROFILE%\.jkit\global\jdk\bin` entry got a second, expanded copy, and a `JAVA_HOME` written
   that way was saved off as if it were your own.
 - **`jkit search`** shows each vendor's newest build rather than the one foojay lists last, marks
   a build whose download jkit would refuse as not installable, and quotes the newest version of
-  a release without another vendor's build number.
+  a release without another vendor's build number. With no build of a release from a vendor, it
+  points to the releases that vendor has, not to the same search again.
+- **Oracle GraalVM `jdk@25` is the LTS update.** foojay lists an interim feature release (25i6)
+  under the same version as the LTS update (25.0.5.1); jkit took the interim one. Now it takes
+  the LTS update.
+- **A version typed after a space is a usage error everywhere.** `jkit use jdk 21`, as
+  `sdk use java 21` reads, looked for a vendor named 21 and exited 3, with an install hint that
+  failed too; `use`, `exec` and `remove` now say `a version goes after @, not a space: jdk@21`
+  and exit 2, as `install` and `pin` did.
+- **An unknown command points to jkit's own.** The words SDKMAN, mise and jenv use get jkit's
+  command for them (`uninstall`, `rm`: `jkit remove`; `ls`: `jkit list`; `global`, `default`:
+  `jkit use … --global`; `local`: `jkit pin`; `current`, `which`: `jkit status`); otherwise only a
+  near miss is suggested, not picocli's guesses (`uninstall` used to suggest `install`).
 - Usage errors read like the rest of jkit: `'isntall' isn't a jkit command`, `'bogus' isn't a
   jkit config command`, `unknown option: '--bogus'`, `jkit config set needs <value>`, instead of
   picocli's `Unmatched arguments from index 0: …`.
@@ -125,8 +137,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Clearer messages: `jkit status` without the hook says how to load it, then how to run one
   command with the project's versions; a build installed on its checksum alone names the
   checksum (`only its sha1 checksum was checked`); a signature by a key jkit doesn't know suggests
-  `jkit self-update` or an earlier version; and `jkit --help` no longer cuts `upgrade`'s
-  description off at a colon.
+  `jkit self-update` or an earlier version; `jkit --help` no longer cuts `upgrade`'s
+  description off at a colon; `status` suggests a release, not an early-access build, as the
+  default to set; a JDK release years away isn't offered for install even with nothing cached;
+  and `--json` hints are free of the text output's column padding.
 
 ## [0.6.0] - 2026-11-27
 

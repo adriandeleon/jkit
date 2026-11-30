@@ -12,6 +12,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -120,6 +122,11 @@ final class Resolve {
                                 : "e.g. jkit install " + tool + "@<version>");
             }
             return null;
+        }
+        if (typed != null && (Version.looksLikeVersion(typed) || typed.trim().equalsIgnoreCase("lts"))) {
+            // jkit use jdk 21, as sdk use java 21 reads: no vendor is named 21
+            throw new JkitException(CommandLine.ExitCode.USAGE, "'" + typed.trim() + "' isn't a " + tool + " vendor",
+                    "a version goes after @, not a space: " + tool + "@" + typed.trim());
         }
         Vendor vendor = typed == null ? ctx.config.defaultVendor(tool) : Vendor.of(typed);
         if (tool == Tool.GRAALVM && !vendor.isGraalVmBased()) {
@@ -241,28 +248,41 @@ final class Resolve {
      * For a JDK major that foojay's cached list of releases doesn't have (jdk@99), what to say
      * instead of an install command that can't work; null when it's a release, or nothing is cached.
      */
+    /**
+     * The newest JDK release by the calendar: one each March and September since 10 in March 2018.
+     * Only an upper bound's base, as a release can slip by some days.
+     */
+    static int releasedBy(LocalDate date) {
+        return 10 + 2 * (date.getYear() - 2018) + (date.getMonthValue() >= 9 ? 1 : 0) - (date.getMonthValue() < 3 ? 1 : 0);
+    }
+
     static String unreleased(Context ctx, ToolSpec spec) {
         if ((spec.tool() != Tool.JDK && spec.tool() != Tool.GRAALVM) || spec.version() == null
                 || !Version.looksLikeVersion(spec.version())
                 || Version.parse(spec.version()).isPreRelease()) { // 28-ea asks for early access: install it
             return null;
         }
-        FoojaySource cached = ctx.cachedFoojay();
-        if (cached == null) {
-            return null;
-        }
-        List<FoojaySource.Major> majors;
-        try {
-            majors = cached.majors();
-        } catch (IOException | RuntimeException e) {
-            return null; // not cached: say what we always said
-        }
         int major = spec.major();
+        FoojaySource cached = ctx.cachedFoojay();
+        List<FoojaySource.Major> majors = null;
+        try {
+            majors = cached == null ? null : cached.majors();
+        } catch (IOException | RuntimeException e) {
+            // not cached
+        }
+        if (majors == null) {
+            // offline with nothing cached: a release two years past the calendar's newest can't exist
+            return major > releasedBy(LocalDate.now(ZoneOffset.UTC)) + 4
+                    ? "there is no JDK " + major + " release yet; see the releases: jkit search jdk" : null;
+        }
         if (majors.isEmpty() || majors.stream().anyMatch(m -> m.major() == major)) {
             return null;
         }
         int newest = majors.stream().mapToInt(FoojaySource.Major::major).max().orElse(0);
-        return major > newest
+        return major > newest + 2
+                // no early-access builds either: they start about a year before the release
+                ? "there is no JDK " + major + " release yet (the newest is " + newest + "); see them all: jkit search jdk"
+                : major > newest
                 ? "there is no JDK " + major + " release yet (the newest is " + newest + "); early-access builds: jkit search jdk@"
                         + major + " --pre"
                 : "there is no JDK " + major + " release; see them all: jkit search jdk";

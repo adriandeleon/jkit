@@ -223,9 +223,15 @@ final class Context {
         return new Context(env, false, false, out, err, false);
     }
 
-    FoojaySource foojay() {
-        return new FoojaySource(http(), url("JKIT_SOURCES_FOOJAY_URL", FoojaySource.DEFAULT_BASE));
+    /** One per run, so what it has fetched (the newest builds of each vendor) is fetched once. */
+    synchronized FoojaySource foojay() {
+        if (foojay == null) {
+            foojay = new FoojaySource(http(), url("JKIT_SOURCES_FOOJAY_URL", FoojaySource.DEFAULT_BASE));
+        }
+        return foojay;
     }
+
+    private FoojaySource foojay;
 
     /**
      * foojay answered from the cache alone, however old, for commands that never use the network:

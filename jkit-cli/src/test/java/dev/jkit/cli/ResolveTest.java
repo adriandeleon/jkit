@@ -42,6 +42,21 @@ class ResolveTest {
     }
 
     @Test
+    void aVersionTypedAsAVendorIsABadArgumentWithTheAtForm() {
+        // jkit use jdk 21, as sdk use java 21 has it: not "no JDK from vendor 21", exit 3
+        Context ctx = Context.forEnv(Map.of("JKIT_HOME", home.toString()));
+        for (String typed : List.of("21", "17.0.9", "lts")) {
+            assertThatThrownBy(() -> Resolve.vendor(ctx, new ToolSpec(Tool.JDK, null), typed))
+                    .isInstanceOf(JkitException.class)
+                    .satisfies(e -> {
+                        assertThat(((JkitException) e).exitCode()).isEqualTo(2);
+                        assertThat(((JkitException) e).hints()).containsExactly("a version goes after @, not a space: jdk@" + typed);
+                    });
+        }
+        assertThat(Resolve.vendor(ctx, new ToolSpec(Tool.JDK, null), "zulu")).isEqualTo(Vendor.of("zulu"));
+    }
+
+    @Test
     void ltsOfflineIsTheNewestLtsReleaseInstalled() throws Exception {
         Context ctx = Context.forEnv(Map.of("JKIT_HOME", home.toString()));
         assertThatThrownBy(() -> Resolve.lts(ctx, ToolSpec.parse("jdk@lts"), false))
@@ -123,14 +138,21 @@ class ResolveTest {
 
     @Test
     void aMajorThatIsNoReleaseIsNotSuggestedForInstall() throws Exception {
-        // nothing cached: the install hint as always
+        // nothing cached: the install hint for a major the calendar allows, none for one it can't
+        assertThatThrownBy(() -> installed("jdk@27", false))
+                .satisfies(e -> assertThat(((JkitException) e).hints()).anyMatch(h -> h.contains("jkit install jdk@27")));
         assertThatThrownBy(() -> installed("jdk@99", false))
-                .satisfies(e -> assertThat(((JkitException) e).hints()).anyMatch(h -> h.contains("jkit install jdk@99")));
+                .satisfies(e -> assertThat(((JkitException) e).hints())
+                        .noneMatch(h -> h.contains("jkit install"))
+                        .anyMatch(h -> h.contains("there is no JDK 99 release yet; see the releases: jkit search jdk")));
+        assertThat(Resolve.releasedBy(java.time.LocalDate.of(2026, 2, 1))).isEqualTo(25);
+        assertThat(Resolve.releasedBy(java.time.LocalDate.of(2026, 3, 1))).isEqualTo(26);
+        assertThat(Resolve.releasedBy(java.time.LocalDate.of(2026, 11, 29))).isEqualTo(27);
         cacheMajors();
         assertThatThrownBy(() -> installed("jdk@99", false))
                 .satisfies(e -> assertThat(((JkitException) e).hints())
                         .noneMatch(h -> h.contains("jkit install"))
-                        .anyMatch(h -> h.contains("there is no JDK 99 release yet (the newest is 27)")));
+                        .anyMatch(h -> h.contains("there is no JDK 99 release yet (the newest is 27); see them all")));
         assertThatThrownBy(() -> installed("jdk@22", false))
                 .satisfies(e -> assertThat(((JkitException) e).hints())
                         .anyMatch(h -> h.contains("there is no JDK 22 release")));

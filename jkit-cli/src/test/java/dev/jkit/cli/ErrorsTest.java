@@ -51,6 +51,24 @@ class ErrorsTest {
     }
 
     @Test
+    void otherToolsWordsForACommandPointToJkitsAndWeakGuessesAreDropped() {
+        for (String[] c : new String[][] {{"uninstall", "to remove one: jkit remove jdk@21"}, {"ls", "list them: jkit list"},
+                {"global", "the default for new shells: jkit use jdk@21 --global"}, {"local", "for this project: jkit pin jdk@21"},
+                {"isntall", "did you mean: install?"}, {"staus", "did you mean: status?"}}) {
+            CommandLine cli = new CommandLine(new Main());
+            CommandLine.ParameterException ex = catchThrowableOfType(CommandLine.ParameterException.class,
+                    () -> cli.parseArgs(c[0], "jdk@21"));
+            JkitException e = Main.usageError(ex, List.of(c[0], "jdk@21"));
+            assertThat(e.getMessage()).isEqualTo("'" + c[0] + "' isn't a jkit command");
+            assertThat(e.hints()).first().isEqualTo(c[1]);
+        }
+        CommandLine cli = new CommandLine(new Main());
+        CommandLine.ParameterException ex = catchThrowableOfType(CommandLine.ParameterException.class,
+                () -> cli.parseArgs("frobnicate"));
+        assertThat(Main.usageError(ex, List.of("frobnicate")).hints()).noneMatch(h -> h.startsWith("did you mean"));
+    }
+
+    @Test
     void jkitErrorsPassThrough() {
         JkitException original = new JkitException(3, "no installed JDK matches 25");
         assertThat(Errors.describe(original)).isSameAs(original);

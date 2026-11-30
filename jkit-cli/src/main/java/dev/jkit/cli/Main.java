@@ -2,6 +2,7 @@ package dev.jkit.cli;
 
 import dev.jkit.core.WorkDirs;
 import dev.jkit.model.JkitException;
+import dev.jkit.model.Suggest;
 import dev.jkit.model.Tool;
 import dev.jkit.model.Visible;
 import java.io.File;
@@ -13,6 +14,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -62,6 +64,35 @@ public final class Main implements Runnable {
 
     /** Commands whose stdout is shell code to eval or a script, not text for a person. */
     private static final Set<String> MACHINE_STDOUT = Set.of("env", "hook-env", "hook", "completion");
+
+    /**
+     * What SDKMAN, mise, jenv, asdf and nvm users type for jkit's commands, with the jkit command
+     * that does it; a near-miss guess would send uninstall to install and global to install.
+     */
+    static final Map<String, String> OTHER_TOOLS_WORDS = Map.ofEntries(
+            Map.entry("ls", "list them: jkit list"),
+            Map.entry("installed", "list them: jkit list"),
+            Map.entry("versions", "installed: jkit list; to install: jkit search jdk"),
+            Map.entry("ls-remote", "to install: jkit search jdk"),
+            Map.entry("list-remote", "to install: jkit search jdk"),
+            Map.entry("available", "to install: jkit search jdk"),
+            Map.entry("add", "to install: jkit install jdk@21"),
+            Map.entry("rm", "to remove one: jkit remove jdk@21"),
+            Map.entry("uninstall", "to remove one: jkit remove jdk@21"),
+            Map.entry("delete", "to remove one: jkit remove jdk@21"),
+            Map.entry("current", "what is active here: jkit status"),
+            Map.entry("which", "what is active here: jkit status"),
+            Map.entry("home", "what is active here: jkit status; its variables: jkit env"),
+            Map.entry("global", "the default for new shells: jkit use jdk@21 --global"),
+            Map.entry("default", "the default for new shells: jkit use jdk@21 --global"),
+            Map.entry("shell", "for this shell: jkit use jdk@21"),
+            Map.entry("local", "for this project: jkit pin jdk@21"),
+            Map.entry("update", "newer builds: jkit upgrade; jkit itself: jkit self-update"),
+            Map.entry("outdated", "what is behind: jkit upgrade --dry-run"),
+            Map.entry("clean", "old builds: jkit prune --dry-run"),
+            Map.entry("flush", "old builds: jkit prune --dry-run"),
+            Map.entry("check", "to check the setup: jkit doctor"),
+            Map.entry("version", "jkit's own version: jkit --version"));
 
     public static void main(String[] args) {
         // Messages can carry text from project files and the network, so control characters in
@@ -315,7 +346,18 @@ public final class Main implements Runnable {
             message = command ? "'" + words.getFirst() + "' isn't a " + name + " command"
                     : "unexpected " + (words.size() == 1 ? "argument: " : "arguments: ")
                             + String.join(" ", words.stream().map(w -> "'" + w + "'").toList());
-            if (!exec && !unmatched.getSuggestions().isEmpty()) {
+            String alias = command && cmd.getParent() == null ? OTHER_TOOLS_WORDS.get(words.getFirst().toLowerCase(Locale.ROOT)) : null;
+            if (alias != null) {
+                hints.add(alias);
+            } else if (command) {
+                // only a near miss (isntall, staus), not picocli's guess, which maps uninstall to install
+                List<String> names = cmd.getSubcommands().entrySet().stream()
+                        .filter(e -> !e.getValue().getCommandSpec().usageMessage().hidden()).map(Map.Entry::getKey).toList();
+                String guess = Suggest.closest(words.getFirst(), names);
+                if (guess != null) {
+                    hints.add("did you mean: " + guess + "?");
+                }
+            } else if (!exec && !unmatched.getSuggestions().isEmpty()) {
                 hints.add("did you mean: " + unmatched.getSuggestions().getFirst() + "?");
             }
         } else if (ex instanceof CommandLine.OverwrittenOptionException overwritten) {
