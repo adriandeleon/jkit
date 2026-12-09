@@ -79,13 +79,16 @@ final class HookCommand implements Callable<Integer> {
             ctx.err.println("warning: " + ctx.configError);
         }
         if (autoSwitch && !action.install) {
-            throw new JkitException("--auto-switch goes with --install",
+            throw new JkitException(CommandLine.ExitCode.USAGE, "--auto-switch goes with --install",
                     "jkit hook --install --auto-switch (it skips the startup file if the hook is already there)");
         }
         if (action.install) {
             refuseInstallOnWindows(ctx.platform.isWindows());
         }
         if (action.install || action.uninstall) {
+            if (shell != null) {
+                requireStartupShell(shell, action.install ? "--install" : "--uninstall");
+            }
             String name = shell != null ? shell : loginShell(ctx, action.install ? "--install" : "--uninstall");
             return action.install ? install(ctx, name, userHome(ctx), autoSwitch) : uninstall(ctx, name, userHome(ctx));
         }
@@ -224,6 +227,23 @@ final class HookCommand implements Callable<Integer> {
         } catch (IOException | RuntimeException e) {
             return java.util.Optional.empty();
         }
+    }
+
+    /**
+     * A shell named with --install or --uninstall: one whose startup file jkit edits (bash, zsh,
+     * fish), else a usage error (exit 2), as an unknown shell is without them.
+     */
+    static void requireStartupShell(String shell, String flag) {
+        if (List.of("bash", "zsh", "fish").contains(shell)) {
+            return;
+        }
+        if (shell.equals("pwsh") || shell.equals("powershell")) {
+            throw new JkitException(CommandLine.ExitCode.USAGE, "jkit hook " + flag + " doesn't edit PowerShell's $PROFILE",
+                    flag.equals("--install") ? "PowerShell: add to your $PROFILE:  " + PWSH_LINE
+                            : "take this line out of your $PROFILE by hand:  " + PWSH_LINE);
+        }
+        throw new JkitException(CommandLine.ExitCode.USAGE, "unsupported shell: " + shell,
+                "shells with " + flag + ": bash, zsh, fish");
     }
 
     static Path userHome(Context ctx) {

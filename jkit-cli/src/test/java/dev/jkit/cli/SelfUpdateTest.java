@@ -188,6 +188,18 @@ class SelfUpdateTest {
     }
 
     @Test
+    void checkOnAPackageManagersInstallDoesNotPointAtSelfUpdate() throws Exception {
+        // Scoop's (as Nix's, or an unowned /usr/bin copy): self-update refuses to replace it
+        Path binary = binary("scoop/apps/jkit/current");
+        String said = run(binary, "0.3.0", true, false);
+        assertThat(said).contains("jkit 9.9.9 is out (this is 0.3.0)")
+                .contains("to update: the way it was installed; " + Changes.tilde(binary.toString())
+                        + " came from a package manager or sits in a system folder")
+                .doesNotContain("to update: jkit self-update");
+        assertThat(Files.readString(binary)).isEqualTo("old");
+    }
+
+    @Test
     void aHomebrewInstallIsLeftToHomebrew() throws Exception {
         Path binary = binary("Cellar/jkit/0.3.0/bin");
         String said = run(binary, "0.3.0", false, true);

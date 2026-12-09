@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -219,6 +220,27 @@ class HookInstallTest {
         assertThatThrownBy(() -> HookCommand.loginShell(ctx(), "--uninstall"))
                 .satisfies(e -> assertThat(((JkitException) e).hints()).contains("name it: jkit hook bash --uninstall (or zsh, fish)"))
                 .hasMessageContaining("to take the hook out of");
+    }
+
+    @Test
+    void namingAShellWithoutAStartupFileIsAUsageError() {
+        assertThatThrownBy(() -> HookCommand.requireStartupShell("tcsh", "--install")).isInstanceOf(JkitException.class)
+                .hasMessage("unsupported shell: tcsh")
+                .satisfies(e -> assertThat(((JkitException) e).exitCode()).isEqualTo(2))
+                .satisfies(e -> assertThat(((JkitException) e).hints()).containsExactly("shells with --install: bash, zsh, fish"));
+        assertThatThrownBy(() -> HookCommand.requireStartupShell("tcsh", "--uninstall"))
+                .satisfies(e -> assertThat(((JkitException) e).exitCode()).isEqualTo(2));
+        assertThatThrownBy(() -> HookCommand.requireStartupShell("pwsh", "--install"))
+                .hasMessage("jkit hook --install doesn't edit PowerShell's $PROFILE")
+                .satisfies(e -> assertThat(((JkitException) e).exitCode()).isEqualTo(2))
+                .satisfies(e -> assertThat(((JkitException) e).hints())
+                        .containsExactly("PowerShell: add to your $PROFILE:  jkit hook pwsh | Out-String | Invoke-Expression"));
+        assertThatThrownBy(() -> HookCommand.requireStartupShell("powershell", "--uninstall"))
+                .satisfies(e -> assertThat(((JkitException) e).hints())
+                        .containsExactly("take this line out of your $PROFILE by hand:  jkit hook pwsh | Out-String | Invoke-Expression"));
+        for (String shell : List.of("bash", "zsh", "fish")) {
+            HookCommand.requireStartupShell(shell, "--install");
+        }
     }
 
     @Test

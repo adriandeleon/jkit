@@ -122,6 +122,30 @@ class ToolchainsCommandTest {
     }
 
     @Test
+    void aDryRunListsWhatEachFileWouldList() throws Exception {
+        // Maven's file leaves an early-access JDK out, Gradle's keeps it: each list matches its count
+        Path ea = TestInstalls.install(home, "jdk", "28-ea+5-temurin", "version=28-ea+5\nvendor=temurin");
+        assertThat(run("--maven", "--gradle", "--dry-run")).isZero();
+        String said = output();
+        String mavenPart = said.substring(said.indexOf("would write jkit's 2 JDKs to " + t(maven)),
+                said.indexOf("would write jkit's 3 JDKs to " + t(gradle)));
+        String gradlePart = said.substring(said.indexOf("would write jkit's 3 JDKs to " + t(gradle)));
+        assertThat(mavenPart.lines().filter(l -> l.startsWith("  "))).hasSize(2);
+        assertThat(mavenPart).contains(t(temurin21)).contains(t(zulu17)).doesNotContain(t(ea));
+        assertThat(gradlePart.lines().filter(l -> l.startsWith("  "))).hasSize(3);
+        assertThat(gradlePart).contains(t(ea)).contains(t(temurin21)).contains(t(zulu17));
+        assertThat(maven).doesNotExist();
+        assertThat(gradle).doesNotExist();
+    }
+
+    @Test
+    void removeWithoutAFileIsAUsageError() {
+        assertThatThrownBy(() -> run("--remove")).isInstanceOf(JkitException.class)
+                .hasMessage("--remove needs --maven, --gradle or both")
+                .satisfies(e -> assertThat(((JkitException) e).exitCode()).isEqualTo(2));
+    }
+
+    @Test
     void jsonDescribesEachFile() throws Exception {
         assertThat(run("--maven", "--json")).isZero();
         JsonNode doc = new ObjectMapper().readTree(output());
