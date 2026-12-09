@@ -8,6 +8,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `jkit toolchains --maven --dry-run` lists the JDKs `toolchains.xml` would get, so the list
+  matches the count: early-access JDKs, which Maven's file leaves out, are listed only under
+  Gradle's.
+- Bad arguments exit 2, as other usage errors do, instead of 1: `jkit toolchains --remove`
+  without `--maven` or `--gradle`, `jkit hook --auto-switch` without `--install`, and
+  `jkit hook <shell> --install` or `--uninstall` for a shell other than bash, zsh or fish. An
+  unknown shell there now says `unsupported shell: tcsh` and names the shells that work, not
+  PowerShell's profile line.
+- `jkit self-update --check` on a jkit from Nix, Scoop or another package manager, or a copy in
+  `/usr/bin` no package owns, says to update it the way it was installed, not with
+  `jkit self-update`, which won't replace it.
+
 ## [0.7.0] - 2026-12-08
 
 ### Added

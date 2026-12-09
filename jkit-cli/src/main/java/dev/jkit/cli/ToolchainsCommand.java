@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
+import picocli.CommandLine;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Mixin;
 import picocli.CommandLine.Option;
@@ -63,7 +64,7 @@ final class ToolchainsCommand implements Callable<Integer> {
             named.add(BuildTool.GRADLE);
         }
         if (remove && named.isEmpty()) {
-            throw new JkitException("--remove needs --maven, --gradle or both", "e.g. jkit toolchains --maven --remove");
+            throw new JkitException(CommandLine.ExitCode.USAGE, "--remove needs --maven, --gradle or both", "e.g. jkit toolchains --maven --remove");
         }
         Op op = named.isEmpty() ? null : remove ? Op.REMOVE : Op.WRITE;
         PrintStream say = json.json ? ctx.err : ctx.out;
@@ -86,13 +87,14 @@ final class ToolchainsCommand implements Callable<Integer> {
         }
         for (Plan plan : plans) {
             say.println(op == null ? shown(plan) : op == Op.REMOVE ? removed(plan) : written(plan));
+            if (dryRun && op == Op.WRITE) {
+                // what the file would list: Maven's leaves early-access JDKs out, Gradle's keeps them
+                for (Installed jdk : plan.jdks()) {
+                    say.println("  " + jdk.label() + "  " + Changes.tilde(jdk.home().toString()));
+                }
+            }
             for (String warning : plan.warnings()) {
                 say.println("  warning: " + Changes.tilde(warning));
-            }
-        }
-        if (dryRun && op == Op.WRITE) {
-            for (Installed jdk : jdks) {
-                say.println("  " + jdk.label() + "  " + Changes.tilde(jdk.home().toString()));
             }
         }
         if (jdks.isEmpty() && op != Op.REMOVE) {

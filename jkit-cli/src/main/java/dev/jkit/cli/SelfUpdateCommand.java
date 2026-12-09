@@ -90,8 +90,14 @@ final class SelfUpdateCommand implements Callable<Integer> {
         } else if (check) {
             status = "available";
             say.println("jkit " + latest.version() + " is out (this is " + current + ")");
-            report.note("to update: " + (how == null ? "jkit self-update" : how)
-                    + (how == null ? "" : "  (jkit came from " + kind.what + ")"));
+            if (kind == SelfUpdate.Kind.OTHER) {
+                // self-update refuses to replace it, so it isn't the way to update it
+                report.note("to update: the way it was installed; " + Changes.tilde(binary.toString())
+                        + " came from a package manager or sits in a system folder, so jkit self-update doesn't replace it");
+            } else {
+                report.note("to update: " + (how == null ? "jkit self-update" : how)
+                        + (how == null ? "" : "  (jkit came from " + kind.what + ")"));
+            }
         } else if (kind == SelfUpdate.Kind.OTHER) {
             status = "managed";
             say.println("jkit " + latest.version() + " is out (this is " + current + "); " + Changes.tilde(binary.toString())
