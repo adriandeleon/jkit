@@ -19,7 +19,7 @@ if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
 fi
 repo=${GITHUB_REPOSITORY:-adriandeleon/jkit}
 id=AdrianDeLeon.jkit
-schema=1.10.0
+schema=1.28.0
 
 file="jkit-$version-windows-x64.zip"
 sha=$(awk -v f="$file" '$2 == f || $2 == "*" f { print toupper($1) }' "$sums")
