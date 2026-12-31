@@ -98,8 +98,12 @@ jobs:
           java-version: '25'
           cache: maven
 
+      # mvnw.cmd on Windows: without unzip, which the runner's Git Bash no longer has, ./mvnw fetches
+      # the .tar.gz and checks it against the .zip's SHA-256
       - name: Build and test
-        run: ./mvnw -B verify
+        env:
+          MVNW: ${{ runner.os == 'Windows' && './mvnw.cmd' || './mvnw' }}
+        run: $MVNW -B verify
 
       # The hook lint steps check the recorded hooks in hooks-golden/: the templates rendered for
       # sample paths, which HooksGoldenTest (in Build and test) keeps equal to what jkit prints.

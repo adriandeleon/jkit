@@ -191,7 +191,11 @@ jobs:
           [ -n "$MACOS_TARGET" ] || { echo "::error::no macos_target for this platform"; exit 1; }
           echo "MACOSX_DEPLOYMENT_TARGET=$MACOS_TARGET" >> "$GITHUB_ENV"
 
+      # mvnw.cmd on Windows: without unzip, which the runner's Git Bash no longer has, ./mvnw fetches
+      # the .tar.gz and checks it against the .zip's SHA-256
       - name: Set the version from the tag
+        env:
+          MVNW: ${{ runner.os == 'Windows' && './mvnw.cmd' || './mvnw' }}
         run: |
           if [ "$GITHUB_REF_TYPE" = tag ]; then
             VERSION="${GITHUB_REF_NAME#v}"
@@ -209,14 +213,16 @@ jobs:
           # file times in the jars and the .deb: the tagged commit's, so a rebuild gives the same files
           # (the published .deb and .rpm then differ by the signature the release job adds)
           echo "BUILD_TIME=$(git log -1 --format=%cI)" >> "$GITHUB_ENV"
-          ./mvnw -B -C -q org.codehaus.mojo:versions-maven-plugin:2.25.2:set \
+          $MVNW -B -C -q org.codehaus.mojo:versions-maven-plugin:2.25.2:set \
             -DnewVersion="$VERSION" -DgenerateBackupPoms=false
 
       - name: Test, build the native binary and the packages
         # -C: fail on a dependency whose checksum doesn't match the repository's (a clean repository
         # here downloads everything)
+        env:
+          MVNW: ${{ runner.os == 'Windows' && './mvnw.cmd' || './mvnw' }}
         run: >-
-          ./mvnw -B -C -P${{ matrix.profiles }} verify "-Drpm.version=$PKG_VERSION" "-Ddeb.version=$PKG_VERSION"
+          $MVNW -B -C -P${{ matrix.profiles }} verify "-Drpm.version=$PKG_VERSION" "-Ddeb.version=$PKG_VERSION"
           "-Dproject.build.outputTimestamp=$BUILD_TIME"
 
       # The notices must list exactly the libraries compiled in; CI checks this on every PR too.
