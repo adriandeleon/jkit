@@ -26,12 +26,12 @@ com.fasterxml.jackson.core:jackson-annotations 2.23
   Copyright: Copyright 2007-, Tatu Saloranta (tatu.saloranta@iki.fi)
   Website:   https://github.com/FasterXML/jackson-annotations
 
-com.fasterxml.jackson.core:jackson-core 2.23.0
+com.fasterxml.jackson.core:jackson-core 2.23.1
   License:   Apache-2.0
   Copyright: Copyright 2007-, Tatu Saloranta (tatu.saloranta@iki.fi)
   Website:   https://github.com/FasterXML/jackson-core
 
-com.fasterxml.jackson.core:jackson-databind 2.23.0
+com.fasterxml.jackson.core:jackson-databind 2.23.1
   License:   Apache-2.0
   Copyright: Copyright 2007-, Tatu Saloranta (tatu.saloranta@iki.fi)
   Website:   https://github.com/FasterXML/jackson-databind
@@ -109,7 +109,7 @@ in some artifacts (usually source distributions); but is always available
 from the source code management (SCM) system project uses.
 
 ------------------------------------------------------------------------------
-com.fasterxml.jackson.core:jackson-core 2.23.0: NOTICE
+com.fasterxml.jackson.core:jackson-core 2.23.1: NOTICE
 ------------------------------------------------------------------------------
 
 # Jackson JSON processor
@@ -156,7 +156,7 @@ Copyright 2018-2020 Raffaello Giulietti
 See Schubfach-LICENSE.
 
 ------------------------------------------------------------------------------
-com.fasterxml.jackson.core:jackson-core 2.23.0: FastDoubleParser-LICENSE
+com.fasterxml.jackson.core:jackson-core 2.23.1: FastDoubleParser-LICENSE
 ------------------------------------------------------------------------------
 
 MIT License
@@ -222,7 +222,7 @@ https://github.com/wrandelshofer/FastDoubleParser/blob/39e123b15b71f29a38a087d16
 
 
 ------------------------------------------------------------------------------
-com.fasterxml.jackson.core:jackson-core 2.23.0: FastDoubleParser-ThirdParty-LICENSE
+com.fasterxml.jackson.core:jackson-core 2.23.1: FastDoubleParser-ThirdParty-LICENSE
 ------------------------------------------------------------------------------
 
 # FastDoubleParser
@@ -318,7 +318,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ------------------------------------------------------------------------------
-com.fasterxml.jackson.core:jackson-core 2.23.0: Schubfach-LICENSE
+com.fasterxml.jackson.core:jackson-core 2.23.1: Schubfach-LICENSE
 ------------------------------------------------------------------------------
 
 Copyright 2018-2020 Raffaello Giulietti
@@ -342,7 +342,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ------------------------------------------------------------------------------
-com.fasterxml.jackson.core:jackson-databind 2.23.0: NOTICE
+com.fasterxml.jackson.core:jackson-databind 2.23.1: NOTICE
 ------------------------------------------------------------------------------
 
 # Jackson JSON processor
