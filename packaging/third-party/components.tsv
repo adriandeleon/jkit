@@ -7,8 +7,8 @@
 # (META-INF/...) of that artifact, or a path under packaging/third-party/ for texts the jar lacks.
 # The Apache-2.0 text is reproduced once at the end, so Apache jars list only their NOTICE.
 com.fasterxml.jackson.core:jackson-annotations	2.23	Apache-2.0	Copyright 2007-, Tatu Saloranta (tatu.saloranta@iki.fi)	https://github.com/FasterXML/jackson-annotations	META-INF/NOTICE
-com.fasterxml.jackson.core:jackson-core	2.23.0	Apache-2.0	Copyright 2007-, Tatu Saloranta (tatu.saloranta@iki.fi)	https://github.com/FasterXML/jackson-core	META-INF/NOTICE,META-INF/FastDoubleParser-LICENSE,META-INF/FastDoubleParser-ThirdParty-LICENSE,META-INF/Schubfach-LICENSE
-com.fasterxml.jackson.core:jackson-databind	2.23.0	Apache-2.0	Copyright 2007-, Tatu Saloranta (tatu.saloranta@iki.fi)	https://github.com/FasterXML/jackson-databind	META-INF/NOTICE
+com.fasterxml.jackson.core:jackson-core	2.23.1	Apache-2.0	Copyright 2007-, Tatu Saloranta (tatu.saloranta@iki.fi)	https://github.com/FasterXML/jackson-core	META-INF/NOTICE,META-INF/FastDoubleParser-LICENSE,META-INF/FastDoubleParser-ThirdParty-LICENSE,META-INF/Schubfach-LICENSE
+com.fasterxml.jackson.core:jackson-databind	2.23.1	Apache-2.0	Copyright 2007-, Tatu Saloranta (tatu.saloranta@iki.fi)	https://github.com/FasterXML/jackson-databind	META-INF/NOTICE
 commons-codec:commons-codec	1.19.0	Apache-2.0	Copyright 2002-2025 The Apache Software Foundation	https://commons.apache.org/proper/commons-codec/	META-INF/NOTICE.txt
 commons-io:commons-io	2.20.0	Apache-2.0	Copyright 2002-2025 The Apache Software Foundation	https://commons.apache.org/proper/commons-io/	META-INF/NOTICE.txt
 info.picocli:picocli	4.7.7	Apache-2.0	Copyright 2017 Remko Popma	https://picocli.info	-

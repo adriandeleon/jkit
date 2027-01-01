@@ -54,7 +54,7 @@ EMBEDDED = {
         ("pkg:maven/org.antlr/antlr4-runtime@4.13.2", "org.antlr", "antlr4-runtime", "4.13.2",
          "BSD-3-Clause", "https://github.com/antlr/antlr4"),
     ],
-    ("pkg:maven/com.fasterxml.jackson.core/jackson-core", "2.23.0"): [
+    ("pkg:maven/com.fasterxml.jackson.core/jackson-core", "2.23.1"): [
         ("pkg:maven/ch.randelshofer/fastdoubleparser@2.0.1", "ch.randelshofer", "fastdoubleparser", "2.0.1",
          "MIT", "https://github.com/wrandelshofer/FastDoubleParser"),
         ("pkg:generic/schubfach", None, "schubfach", None,
